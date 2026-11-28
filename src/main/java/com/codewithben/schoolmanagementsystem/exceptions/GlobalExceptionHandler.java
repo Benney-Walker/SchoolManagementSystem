@@ -1,4 +1,4 @@
-package com.codewithben.schoolmanagementsystem.Utility;
+package com.codewithben.schoolmanagementsystem.exceptions;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -89,5 +89,23 @@ public class GlobalExceptionHandler {
         // Full detail (including stack trace) goes to the log, not to the client.
         log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), ex);
         return ResponseEntity.status(500).body(error);
+    }
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, Object>> handleApiException(ApiException ex, HttpServletRequest request) {
+
+        log.debug("{} on {} {}: {}", ex.getHttpStatus().value(), request.getMethod(), request.getRequestURI(), ex.getMessage());
+
+        return error(ex.getHttpStatus(), ex.getMessage(), request);
+    }
+
+    private ResponseEntity<Map<String, Object>> error(HttpStatus status, Object message, HttpServletRequest request) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now());
+        body.put("status", status.value());
+        body.put("error", status.getReasonPhrase());
+        body.put("message", message);
+        body.put("path", request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
     }
 }
