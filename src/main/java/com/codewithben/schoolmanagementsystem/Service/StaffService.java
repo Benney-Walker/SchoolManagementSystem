@@ -3,6 +3,7 @@ package com.codewithben.schoolmanagementsystem.Service;
 import com.codewithben.schoolmanagementsystem.Constants.*;
 import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginResponse;
+import com.codewithben.schoolmanagementsystem.DTO.Auth.RefreshRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.FindStaffDTO;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ViewStaffList;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.StaffCaching;
@@ -78,6 +79,21 @@ public class StaffService {
                 .build();
     }
 
+    public String getRefreshToken(RefreshRequest request) {
+        String refreshToken = request.getRefreshToken();
+        if (!jwtUtility.isRefreshToken(refreshToken)) {
+            throw new UnauthorizedException("Invalid refresh token");
+        }
+
+        String staffId = jwtUtility.extractUsername(refreshToken);
+        Staffs staff = getStaffDetails(staffId);
+
+        List<String> rolesList = staff.getRoles().stream()
+                .map(role -> role.getStaffRole().name())
+                .toList();
+
+        return jwtUtility.generateAccessToken(staffId, rolesList);
+    }
 
     public ResponseEntity<?> addNewStaff(String staffId, String firstName, String surName, String gender, String dateOfBirth,
                                          String email, String password, String phoneNumber,

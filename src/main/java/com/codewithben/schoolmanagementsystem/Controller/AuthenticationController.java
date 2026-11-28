@@ -87,30 +87,9 @@ public class AuthenticationController {
 
     @PostMapping("/v1/refresh-token")
     public ResponseEntity<?> refreshAccessToken(@Valid @RequestBody RefreshRequest refreshRequest) {
-        String refreshToken = refreshRequest.getRefreshToken();
-
-        if (!jwtUtility.isRefreshToken(refreshToken)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "message", "Invalid refresh token"
-            ));
-        }
-
-        String staffId = jwtUtility.extractUsername(refreshToken);
-        Staffs staff = staffService.getStaffDetails(staffId);
-        if (staff == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "message", "Invalid or expired refresh token"
-            ));
-        }
-
-        List<String> rolesList = staff.getRoles().stream()
-                .map(role -> role.getStaffRole().name())
-                .toList();
-
-        String newAccessToken = jwtUtility.generateAccessToken(staffId, rolesList);
 
         return ResponseEntity.ok(Map.of(
-                "authToken", newAccessToken
+                "authToken", staffService.getRefreshToken(refreshRequest)
         ));
     }
 }
