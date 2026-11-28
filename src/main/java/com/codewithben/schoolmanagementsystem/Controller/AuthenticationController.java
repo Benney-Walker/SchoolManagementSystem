@@ -5,9 +5,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Auth.InstitutionRegistrationDT
 import com.codewithben.schoolmanagementsystem.DTO.Auth.RefreshRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.NewPrincipal;
 import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginRequest;
-import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginResponse;
 import com.codewithben.schoolmanagementsystem.Entity.Institution;
-import com.codewithben.schoolmanagementsystem.Entity.Staffs;
 import com.codewithben.schoolmanagementsystem.Repository.InstitutiionRepository;
 import com.codewithben.schoolmanagementsystem.Service.InstitutionService;
 import com.codewithben.schoolmanagementsystem.Service.LoggingService;
@@ -19,7 +17,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -34,10 +31,6 @@ public class AuthenticationController {
     private final StaffService staffService;
 
     private final InstitutiionRepository institutiionRepository;
-
-    private final AuthenticationManager authenticationManager;
-
-    private final JwtUtility jwtUtility;
 
     private final LoggingService loggingService;
 
