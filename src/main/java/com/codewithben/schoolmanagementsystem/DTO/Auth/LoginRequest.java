@@ -1,28 +1,20 @@
 package com.codewithben.schoolmanagementsystem.DTO.Auth;
 
+import jakarta.validation.constraints.NotBlank;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class LoginRequest {
+
+    @NotBlank(message = "Staff Id cannot be empty")
     private String staffId;
 
+    @NotBlank(message = "Password cannot be empty")
     private String password;
-
-    public LoginRequest(String staffId, String password) {
-        this.staffId = staffId;
-        this.password = password;
-    }
-
-    public String getStaffId() {
-        return staffId;
-    }
-
-    public void setStaffId(String staffId) {
-        this.staffId = staffId;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
-    }
 }
