@@ -1,16 +1,23 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
 import com.codewithben.schoolmanagementsystem.Constants.*;
+import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginRequest;
+import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginResponse;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.FindStaffDTO;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ViewStaffList;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.StaffCaching;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.JwtUtility;
 import com.codewithben.schoolmanagementsystem.Utility.PasswordResetRules;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
+import com.codewithben.schoolmanagementsystem.exceptions.UnauthorizedException;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -22,7 +29,7 @@ import java.util.*;
 public class StaffService {
     private final StaffsRepository staffsRepository;
 
-    private final InstitutiionRepository institutiionRepository;
+    private final AuthenticationManager authenticationManager;
 
     private final UtilityClass utilityClass;
 
@@ -31,6 +38,45 @@ public class StaffService {
     private final StaffRolesEntityRepo staffRolesEntityRepo;
 
     private final LoggingService loggingService;
+
+    private final JwtUtility jwtUtility;
+
+    public LoginResponse staffAuthentication(LoginRequest request) {
+
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        request.getStaffId(),
+                        request.getPassword()
+                )
+        );
+
+        Staffs staff = getStaffDetails(request.getStaffId());
+
+        List<String> rolesList = staff.getRoles().stream().map(
+                role -> role.getStaffRole().name()).toList();
+        if (rolesList.contains(StaffRoles.GENERAL_STAFF.name()) || staff.getStaffStatus() == StaffStatus.INACTIVE) {
+            throw new UnauthorizedException("You are not allowed to access the system! Contact your admin");
+        }
+
+        String accessToken = jwtUtility.generateAccessToken(
+                request.getStaffId(),
+                rolesList
+        );
+
+        String refreshToken = jwtUtility.generateRefreshToken(
+                request.getStaffId()
+        );
+
+        return LoginResponse.builder()
+                .staffName(
+                        staff.getFirstName().toUpperCase() + " " + staff.getLastName().toUpperCase()
+                )
+                .roles(rolesList)
+                .institutionName(staff.getInstitution().getInstitutionName().toUpperCase())
+                .authToken(accessToken)
+                .refreshToken(refreshToken)
+                .build();
+    }
 
 
     public ResponseEntity<?> addNewStaff(String staffId, String firstName, String surName, String gender, String dateOfBirth,
@@ -429,7 +475,8 @@ public class StaffService {
     }
 
     public Staffs getStaffDetails(String staffId) {
-        return staffsRepository.findByStaffId(staffId).orElse(null);
+        return staffsRepository.findByStaffId(staffId)
+                .orElseThrow(() -> new ResourceNotFoundException("Staff member not found"));
     }
 
     private List<Staffs> getActiveStaff(Institution institution) {
