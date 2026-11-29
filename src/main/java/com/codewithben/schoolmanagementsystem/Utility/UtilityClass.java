@@ -3,6 +3,7 @@ package com.codewithben.schoolmanagementsystem.Utility;
 import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,8 @@ public class UtilityClass {
     private final GradeSystemRepository gradeSystemRepository;
 
     private final ResultsRepository resultsRepository;
+
+    private final StaffsRepository staffsRepository;
 
     // Grade bands cached per institution. Each school configures its own grading
     // system, so the cache must be keyed by institutionId; a single shared entry
@@ -291,5 +294,10 @@ public class UtilityClass {
             return "+" + digits;
         }
         return digits;
+    }
+
+    public Staffs getStaffDetails(String staffId) {
+        return staffsRepository.findByStaffId(staffId)
+                .orElseThrow(() -> new ResourceNotFoundException("Staff member not found"));
     }
 }

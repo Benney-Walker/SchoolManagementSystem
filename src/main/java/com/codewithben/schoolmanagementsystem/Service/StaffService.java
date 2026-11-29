@@ -7,7 +7,6 @@ import com.codewithben.schoolmanagementsystem.DTO.Auth.RefreshRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.FindStaffDTO;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ResetStaffPassword;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ViewStaffList;
-import com.codewithben.schoolmanagementsystem.DTO.Staff.StaffCaching;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
@@ -16,7 +15,6 @@ import com.codewithben.schoolmanagementsystem.Utility.PasswordResetRules;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
-import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import com.codewithben.schoolmanagementsystem.exceptions.UnauthorizedException;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -57,7 +55,7 @@ public class StaffService {
                 )
         );
 
-        Staffs staff = getStaffDetails(request.getStaffId());
+        Staffs staff = utilityClass.getStaffDetails(request.getStaffId());
 
         List<String> rolesList = staff.getRoles().stream().map(
                 role -> role.getStaffRole().name()).toList();
@@ -92,7 +90,7 @@ public class StaffService {
         }
 
         String staffId = jwtUtility.extractUsername(refreshToken);
-        Staffs staff = getStaffDetails(staffId);
+        Staffs staff = utilityClass.getStaffDetails(staffId);
 
         List<String> rolesList = staff.getRoles().stream()
                 .map(role -> role.getStaffRole().name())
@@ -398,7 +396,7 @@ public class StaffService {
             throw new BadRequestException(passwordProblem);
         }
 
-        Staffs staff = getStaffDetails(reset.getStaffId());
+        Staffs staff = utilityClass.getStaffDetails(reset.getStaffId());
 
         if (!PasswordResetRules.mayReset(callerRoles, rolesOf(staff))) {
             loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET,
@@ -474,11 +472,6 @@ public class StaffService {
 
         loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "N/A", staffId, LogStatus.SUCCESS);
         return ResponseEntity.ok(viewStaffLists);
-    }
-
-    public Staffs getStaffDetails(String staffId) {
-        return staffsRepository.findByStaffId(staffId)
-                .orElseThrow(() -> new ResourceNotFoundException("Staff member not found"));
     }
 
     private List<Staffs> getActiveStaff(Institution institution) {
