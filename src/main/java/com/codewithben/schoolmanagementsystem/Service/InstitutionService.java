@@ -34,11 +34,11 @@ public class InstitutionService {
 
     private final GradeSystemRepository gradeSystemRepository;
 
-    private final StaffsRepository staffsRepository;
-
     private final LoggingService loggingService;
 
     private final AuthenticatedStaffProvider staffProvider;
+
+    private final LookUpService lookUpService;
 
 
     public ResponseEntity<?> addNewInstitution(String institutionName) {
@@ -116,7 +116,7 @@ public class InstitutionService {
     public void updateGradingCriteria(GradingCriteria request) {
 
         Staffs caller = staffProvider.getStaff();
-        GradeSystem criteria = utilityClass.getGradeDetails(request.getId());
+        GradeSystem criteria = lookUpService.getGradeDetails(request.getId());
 
         if (caller.getInstitution().getInstitutionId().equals(criteria.getInstitution().getInstitutionId())) {
             throw new ResourceNotFoundException("Grading criteria not found");

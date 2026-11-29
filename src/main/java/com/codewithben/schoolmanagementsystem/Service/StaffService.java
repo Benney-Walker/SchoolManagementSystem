@@ -47,6 +47,8 @@ public class StaffService {
 
     private final AuthenticatedStaffProvider staffProvider;
 
+    private final LookUpService lookUpService;
+
     public LoginResponse staffAuthentication(LoginRequest request) {
 
         authenticationManager.authenticate(
@@ -56,7 +58,7 @@ public class StaffService {
                 )
         );
 
-        Staffs staff = utilityClass.getStaffDetails(request.getStaffId());
+        Staffs staff = lookUpService.getStaffDetails(request.getStaffId());
 
         List<String> rolesList = staff.getRoles().stream().map(
                 role -> role.getStaffRole().name()).toList();
@@ -91,7 +93,7 @@ public class StaffService {
         }
 
         String staffId = jwtUtility.extractUsername(refreshToken);
-        Staffs staff = utilityClass.getStaffDetails(staffId);
+        Staffs staff = lookUpService.getStaffDetails(staffId);
 
         List<String> rolesList = staff.getRoles().stream()
                 .map(role -> role.getStaffRole().name())
@@ -395,7 +397,7 @@ public class StaffService {
             throw new BadRequestException(passwordProblem);
         }
 
-        Staffs staff = utilityClass.getStaffDetails(reset.getStaffId());
+        Staffs staff = lookUpService.getStaffDetails(reset.getStaffId());
 
         if (!PasswordResetRules.mayReset(callerRoles, rolesOf(staff))) {
             loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET,

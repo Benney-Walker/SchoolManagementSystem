@@ -1,6 +1,7 @@
 package com.codewithben.schoolmanagementsystem.Utility;
 
 import com.codewithben.schoolmanagementsystem.Entity.Staffs;
+import com.codewithben.schoolmanagementsystem.Service.LookUpService;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -11,7 +12,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AuthenticatedStaffProvider {
 
-    private final UtilityClass utilityClass;
+    private final LookUpService lookUpService;
 
     public String getStaffId() {
         Authentication authentication =
@@ -24,6 +25,6 @@ public class AuthenticatedStaffProvider {
 
     public Staffs getStaff() {
 
-        return utilityClass.getStaffDetails(getStaffId());
+        return lookUpService.getStaffDetails(getStaffId());
     }
 }
