@@ -5,13 +5,17 @@ import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginResponse;
 import com.codewithben.schoolmanagementsystem.DTO.Auth.RefreshRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.FindStaffDTO;
+import com.codewithben.schoolmanagementsystem.DTO.Staff.ResetStaffPassword;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ViewStaffList;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.StaffCaching;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.JwtUtility;
 import com.codewithben.schoolmanagementsystem.Utility.PasswordResetRules;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import com.codewithben.schoolmanagementsystem.exceptions.UnauthorizedException;
 import lombok.AllArgsConstructor;
@@ -41,6 +45,8 @@ public class StaffService {
     private final LoggingService loggingService;
 
     private final JwtUtility jwtUtility;
+
+    private final AuthenticatedStaffProvider staffProvider;
 
     public LoginResponse staffAuthentication(LoginRequest request) {
 
@@ -376,63 +382,43 @@ public class StaffService {
      * school (404, same as an unknown id); an administrator can't reset a principal (403);
      * the new password must pass PasswordResetRules (400).
      */
-    public ResponseEntity<?> resetStaffPassword(String targetStaffId, String newPassword, String staffId) {
+    public void resetStaffPassword(ResetStaffPassword reset) {
 
-        Staffs caller = staffId == null ? null : staffsRepository.findByStaffId(staffId).orElse(null);
-        if (caller == null || caller.getInstitution() == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "message", "Session expired. Login again"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
         Set<StaffRoles> callerRoles = rolesOf(caller);
         if (!PasswordResetRules.mayResetPasswords(callerRoles)) {
             loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET,
-                    "Password reset refused: caller is not a principal or administrator", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                    "message", "Only a principal or administrator can reset passwords"
-            ));
+                    "Password reset refused: caller is not a principal or administrator", caller.getStaffId(), LogStatus.FAILED);
+            throw new UnauthorizedException("Only a principal or administrator can reset passwords");
         }
 
-        String passwordProblem = PasswordResetRules.passwordProblem(newPassword);
+        String passwordProblem = PasswordResetRules.passwordProblem(reset.getNewPassword());
         if (passwordProblem != null) {
-            return ResponseEntity.badRequest().body(Map.of("message", passwordProblem));
+            throw new BadRequestException(passwordProblem);
         }
 
-        Staffs staff = targetStaffId == null || targetStaffId.isBlank() ? null : staffsRepository
-                .findByStaffIdAndInstitution_InstitutionId(targetStaffId.trim(), caller.getInstitution().getInstitutionId())
-                .orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET, "Invalid Staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Staff Id"
-            ));
-        }
+        Staffs staff = getStaffDetails(reset.getStaffId());
 
         if (!PasswordResetRules.mayReset(callerRoles, rolesOf(staff))) {
             loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET,
                     "Password reset refused for " + staff.getStaffId() + ": only a principal can reset a principal's password",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                    "message", "Only a principal can reset a principal's password"
-            ));
+                    caller.getStaffId(), LogStatus.FAILED);
+            throw new UnauthorizedException("Only a principal can reset a principal's password");
         }
 
-        if (bCryptPasswordEncoder.matches(newPassword, staff.getPassword())) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET, "You can't use old password", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "You can't use old password"
-            ));
+        if (bCryptPasswordEncoder.matches(reset.getNewPassword(), staff.getPassword())) {
+            loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET, "You can't use old password", caller.getStaffId(), LogStatus.FAILED);
+            throw new ConflictException("You can't use old password");
         }
 
-        staff.setPassword(bCryptPasswordEncoder.encode(newPassword));
+        staff.setPassword(bCryptPasswordEncoder.encode(reset.getNewPassword()));
         staffsRepository.save(staff);
 
         loggingService.logGeneralActivity(
                 LogType.STAFF, LogAction.RESET,
                 "Password reset for " + staff.getFirstName() + " " + staff.getLastName() + " (" + staff.getStaffId() + ")",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     private static Set<StaffRoles> rolesOf(Staffs staff) {
