@@ -15,6 +15,7 @@ import com.codewithben.schoolmanagementsystem.Utility.PasswordResetRules;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.UnauthorizedException;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -386,9 +387,7 @@ public class StaffService {
 
         Set<StaffRoles> callerRoles = rolesOf(caller);
         if (!PasswordResetRules.mayResetPasswords(callerRoles)) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET,
-                    "Password reset refused: caller is not a principal or administrator", caller.getStaffId(), LogStatus.FAILED);
-            throw new UnauthorizedException("Only a principal or administrator can reset passwords");
+            throw new ForbiddenException("Only a principal or administrator can reset passwords");
         }
 
         String passwordProblem = PasswordResetRules.passwordProblem(reset.getNewPassword());
