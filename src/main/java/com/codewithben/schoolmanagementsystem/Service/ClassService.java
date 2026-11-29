@@ -5,6 +5,7 @@ import com.codewithben.schoolmanagementsystem.Constants.LogStatus;
 import com.codewithben.schoolmanagementsystem.Constants.LogType;
 import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
 import com.codewithben.schoolmanagementsystem.DTO.Class.LevelCaching;
+import com.codewithben.schoolmanagementsystem.DTO.Semester.AddNewSemester;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.SemesterCaching;
 import com.codewithben.schoolmanagementsystem.DTO.Class.FindAndUpdateClassInfo;
 import com.codewithben.schoolmanagementsystem.DTO.Class.GradeInformation;
@@ -12,7 +13,10 @@ import com.codewithben.schoolmanagementsystem.DTO.Semester.FindSemester;
 import com.codewithben.schoolmanagementsystem.DTO.Subject.SubjectsHolder;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +48,8 @@ public class ClassService {
     private final AttendanceRecordsRepository attendanceRecordsRepository;
 
     private final LoggingService loggingService;
+
+    private final AuthenticatedStaffProvider staffProvider;
 
 
     @Transactional
@@ -158,48 +165,36 @@ public class ClassService {
         return ResponseEntity.ok(semesterList);
     }
 
-    public ResponseEntity<?> addNewSemester(String semesterName, LocalDate startDate, LocalDate endDate,
-                                         String academicYear, String staffId) {
+    public void addNewSemester(AddNewSemester request) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.TERM, LogAction.CREATE, "Could not add semester", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Server error! Contact developer"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
         Semester semester = semesterRepository.findBySemesterNameAndAcademicYearAndInstitution_InstitutionId(
-                semesterName, academicYear, staff.getInstitution().getInstitutionId()
+                request.getSemesterName(), request.getAcademicYear(), caller.getInstitution().getInstitutionId()
         ).orElse(null);
         if (semester != null) {
-            loggingService.logGeneralActivity(LogType.TERM, LogAction.CREATE, "Term already added", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Term already added"
-            ));
+            throw new ConflictException("Term already added");
         }
 
+        LocalDate startDate = LocalDate.parse(request.getStartDate(), DateTimeFormatter.ISO_DATE);
+        LocalDate endDate = LocalDate.parse(request.getEndDate(), DateTimeFormatter.ISO_DATE);
+        if (endDate.isBefore(startDate)) {
+            throw new BadRequestException("Term start date can't after end date");
+        }
 
         semester = new Semester();
-        semester.setSemesterName(semesterName);
+        semester.setSemesterName(request.getSemesterName());
         semester.setSemesterID(utilityClass.generateEntityId("SEMESTER"));
         semester.setSemesterStartDate(startDate);
         semester.setSemesterEndDate(endDate);
-        semester.setAcademicYear(academicYear);
-        semester.setInstitution(staff.getInstitution());
-        semesterRepository.saveAndFlush(semester);
+        semester.setAcademicYear(request.getAcademicYear());
+        semester.setInstitution(caller.getInstitution());
+        semesterRepository.save(semester);
 
-        //Add semester to institution Semesters
-        List<Semester> semesters = staff.getInstitution().getSemester();
-        if (semesters == null) {
-            semesters = new ArrayList<>();
-        }
-        semesters.add(semester);
-        staff.getInstitution().setSemester(semesters);
-        institutiionRepository.save(staff.getInstitution());
-
-        loggingService.logGeneralActivity(LogType.TERM, LogAction.CREATE, "Successfully added " + semesterName + academicYear, staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+        loggingService.logGeneralActivity(
+                LogType.TERM, LogAction.CREATE,
+                "Successfully added " + request.getSemesterName() + request.getAcademicYear(),
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     public ResponseEntity<?> loadClassInfo(String staffId) {
