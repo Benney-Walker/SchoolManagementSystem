@@ -91,9 +91,9 @@ public class AdminController {
     @PutMapping("/v1/update-grading-criteria")
     public ResponseEntity<?> updateGradingCriteria(@Valid @RequestBody GradingCriteria gradingCriteria) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
+        institutionService.updateGradingCriteria(gradingCriteria);
 
-        return institutionService.updateGradingCriteria(gradingCriteria, staffId);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/find-class-info/{levelId}")

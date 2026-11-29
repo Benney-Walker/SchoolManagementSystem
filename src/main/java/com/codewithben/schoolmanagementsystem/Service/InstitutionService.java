@@ -113,53 +113,37 @@ public class InstitutionService {
         return gradingCriteriaList;
     }
 
-    public ResponseEntity<?> updateGradingCriteria(GradingCriteria gradingCriteria, String staffId) {
+    public void updateGradingCriteria(GradingCriteria request) {
 
-        String logData = "Lower Range: " + gradingCriteria.getLowerRange() + " Higher Range: " + gradingCriteria.getUpperRange()
-                + " Grade: " + gradingCriteria.getGrade() + " Description: " + gradingCriteria.getGradeDescription();
+        Staffs caller = staffProvider.getStaff();
+        GradeSystem criteria = utilityClass.getGradeDetails(request.getId());
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        GradeSystem criteria = gradeSystemRepository.findById(gradingCriteria.getId()).orElse(null);
-
-        // Criteria IDs are sequential, so the lookup must also confirm the row belongs
-        // to the caller's institution; otherwise one school could edit another's bands.
-        // Both cases return the same 404 so the response doesn't reveal other tenants' IDs.
-        boolean belongsToCaller = staff != null && criteria != null
-                && criteria.getInstitution() != null
-                && criteria.getInstitution().getInstitutionId()
-                        .equals(staff.getInstitution().getInstitutionId());
-        if (!belongsToCaller) {
-            loggingService.logGeneralActivity(LogType.GRADE, LogAction.UPDATE, logData, staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Criteria do not exist on system"
-            ));
+        if (caller.getInstitution().getInstitutionId().equals(criteria.getInstitution().getInstitutionId())) {
+            throw new ResourceNotFoundException("Grading criteria not found");
         }
-
-        String institutionId = criteria.getInstitution().getInstitutionId();
 
         // Renaming a band to another band's grade would leave two bands with one grade.
         GradeSystem sameGrade = gradeSystemRepository
-                .findByGradeAndInstitution_InstitutionId(gradingCriteria.getGrade(), institutionId)
+                .findByGradeAndInstitution_InstitutionId(request.getGrade(), caller.getInstitution().getInstitutionId())
                 .orElse(null);
         if (sameGrade != null && sameGrade.getId() != criteria.getId()) {
-            loggingService.logGeneralActivity(LogType.GRADE, LogAction.UPDATE, logData, staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Criteria already exist"
-            ));
+            throw new ConflictException("Grade criteria is appearing more than one");
         }
 
-        checkBand(gradingCriteria, criteria.getId(), institutionId);
+        checkBand(request, criteria.getId(), caller.getInstitution().getInstitutionId());
 
 
-        criteria.setLowerRange(gradingCriteria.getLowerRange());
-        criteria.setUpperRange(gradingCriteria.getUpperRange());
-        criteria.setGrade(gradingCriteria.getGrade());
-        criteria.setGradeDescription(gradingCriteria.getGradeDescription());
+        criteria.setLowerRange(request.getLowerRange());
+        criteria.setUpperRange(request.getUpperRange());
+        criteria.setGrade(request.getGrade());
+        criteria.setGradeDescription(request.getGradeDescription());
         gradeSystemRepository.save(criteria);
         utilityClass.evictGradeCache(criteria.getInstitution().getInstitutionId());
 
-        loggingService.logGeneralActivity(LogType.GRADE, LogAction.UPDATE, logData, staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+        loggingService.logGeneralActivity(
+                LogType.GRADE, LogAction.UPDATE,
+                "Updated " + request.getGrade() + " criteria",
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     /*
