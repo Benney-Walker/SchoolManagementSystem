@@ -69,16 +69,10 @@ public class AdminController {
     }
 
     @PostMapping("/v1/add-semester")
-    public ResponseEntity<?> addNewSemester(@Valid @RequestBody AddNewSemester addNewSemester) {
+    public ResponseEntity<?> addNewTerm(@Valid @RequestBody AddNewSemester addNewSemester) {
 
-        String semesterName = addNewSemester.getSemesterName();
-        LocalDate startDate = LocalDate.parse(addNewSemester.getStartDate());
-        LocalDate endDate = LocalDate.parse(addNewSemester.getEndDate());
-        String academicYear = addNewSemester.getAcademicYear();
-
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.addNewSemester(semesterName, startDate, endDate, academicYear, staffId);
+        classService.addNewSemester(addNewSemester);
+        return ResponseEntity.ok().build();
     }
 
     @PostMapping("/v1/new-grading-criteria")
