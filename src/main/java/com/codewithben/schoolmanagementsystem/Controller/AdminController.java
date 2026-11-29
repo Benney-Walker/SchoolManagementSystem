@@ -61,18 +61,11 @@ public class AdminController {
      * deprecated: remove the two @RequestParams once eazy_manage sends the body (its issue #2).
      */
     @PostMapping("/v1/reset-staff-password")
-    public ResponseEntity<?> recoverStaffPassword(@Valid @RequestBody(required = false) ResetStaffPassword body,
-                                                  @RequestParam(required = false) String newPasswordStaffId,
-                                                  @RequestParam(required = false) String newPassword) {
-        String staffId = authenticatedStaffProvider.getStaffId();
+    public ResponseEntity<?> resetStaffPassword(@Valid @RequestBody ResetStaffPassword body) {
 
-        if (body != null) {
-            return staffService.resetStaffPassword(body.getStaffId(), body.getNewPassword(), staffId);
-        }
+        staffService.resetStaffPassword(body);
 
-        log.warn("Deprecated reset-staff-password call with the password in the query string (caller {}); "
-                + "send a JSON body instead", staffId);
-        return staffService.resetStaffPassword(newPasswordStaffId, newPassword, staffId);
+        return ResponseEntity.ok().build();
     }
 
     @PostMapping("/v1/add-semester")
