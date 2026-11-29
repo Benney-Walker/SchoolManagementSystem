@@ -3,6 +3,8 @@ package com.codewithben.schoolmanagementsystem.Entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.util.UUID;
+
 @Getter
 @Setter
 @Builder
