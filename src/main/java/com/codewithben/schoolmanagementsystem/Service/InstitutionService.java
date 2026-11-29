@@ -190,23 +190,17 @@ public class InstitutionService {
      * the school (409); sharing one end point is allowed (GradeBands). Overlapping or reversed
      * bands made the grade a score got depend on the order bands were loaded.
      */
-    private ResponseEntity<?> checkBand(GradingCriteria band, Integer ignoreId, String institutionId,
-                                        LogAction action, String logData, String staffId) {
+    private void checkBand(GradingCriteria band, Integer ignoreId, String institutionId) {
         String rangeProblem = GradeBands.rangeProblem(band.getLowerRange(), band.getUpperRange());
         if (rangeProblem != null) {
-            loggingService.logGeneralActivity(LogType.GRADE, action, logData, staffId, LogStatus.FAILED);
-            return ResponseEntity.badRequest().body(Map.of("message", rangeProblem));
+            throw new BadRequestException(rangeProblem);
         }
 
         GradeSystem clash = GradeBands.overlapping(band.getLowerRange(), band.getUpperRange(),
                 gradeSystemRepository.findAllByInstitution_InstitutionId(institutionId), ignoreId);
         if (clash != null) {
-            loggingService.logGeneralActivity(LogType.GRADE, action, logData, staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Range overlaps grade " + clash.getGrade() + " ("
-                            + clash.getLowerRange() + " - " + clash.getUpperRange() + ")"
-            ));
+            throw new ConflictException("Range overlaps grade " + clash.getGrade() + " ("
+                                             + clash.getLowerRange() + " - " + clash.getUpperRange() + ")");
         }
-        return null;
     }
 }
