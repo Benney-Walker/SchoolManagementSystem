@@ -15,6 +15,7 @@ import com.codewithben.schoolmanagementsystem.Utility.GradeBands;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -84,23 +85,14 @@ public class InstitutionService {
         loggingService.logGeneralActivity(LogType.GRADE, LogAction.CREATE, "Saved new grading criteria", caller.getStaffId(), LogStatus.SUCCESS);
     }
 
-    public ResponseEntity<?> loadAllGradingCriteria(String staffId) {
+    public List<GradingCriteria> loadAllGradingCriteria() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if(staff == null){
-            loggingService.logGeneralActivity(LogType.GRADE, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Staff Id"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
         List<GradeSystem> gradingList =
-                gradeSystemRepository.findAllByInstitution_InstitutionId(staff.getInstitution().getInstitutionId());
+                gradeSystemRepository.findAllByInstitution_InstitutionId(caller.getInstitution().getInstitutionId());
         if(gradingList == null || gradingList.isEmpty()){
-            loggingService.logGeneralActivity(LogType.GRADE, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Institution has no grading criteria set"
-            ));
+            throw new ResourceNotFoundException("Institution has no grading criteria set");
         }
 
         List<GradingCriteria> gradingCriteriaList = new ArrayList<>();
@@ -118,8 +110,7 @@ public class InstitutionService {
             gradingCriteriaList.add(gradingCriteria);
         }
 
-        loggingService.logGeneralActivity(LogType.GRADE, LogAction.READ, "N/A", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(gradingCriteriaList);
+        return gradingCriteriaList;
     }
 
     public ResponseEntity<?> updateGradingCriteria(GradingCriteria gradingCriteria, String staffId) {

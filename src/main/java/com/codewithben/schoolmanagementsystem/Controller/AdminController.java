@@ -85,9 +85,7 @@ public class AdminController {
     @GetMapping("/v1/load-grading-criteria")
     public ResponseEntity<?> loadAllGradingCriteria() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return institutionService.loadAllGradingCriteria(staffId);
+        return ResponseEntity.ok(institutionService.loadAllGradingCriteria());
     }
 
     @PutMapping("/v1/update-grading-criteria")
