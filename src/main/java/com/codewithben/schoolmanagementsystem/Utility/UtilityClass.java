@@ -300,4 +300,10 @@ public class UtilityClass {
         return staffsRepository.findByStaffId(staffId)
                 .orElseThrow(() -> new ResourceNotFoundException("Staff member not found"));
     }
+
+    public GradeSystem getGradeDetails(int id) {
+
+        return gradeSystemRepository.findById((long) id)
+                .orElseThrow(() -> new ResourceNotFoundException("Grading criteria not available in the system"));
+    }
 }
