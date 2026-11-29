@@ -13,6 +13,4 @@ public interface GradeSystemRepository extends JpaRepository<GradeSystem, Long> 
     List<GradeSystem> findAllByInstitution_InstitutionId(String institutionId);
 
     Optional<GradeSystem> findByGradeAndInstitution_InstitutionId(String grade, String institutionId);
-
-    Optional<GradeSystem> findById(int id);
 }
