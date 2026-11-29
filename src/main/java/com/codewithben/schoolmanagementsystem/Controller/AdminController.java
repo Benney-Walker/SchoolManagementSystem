@@ -77,9 +77,9 @@ public class AdminController {
 
     @PostMapping("/v1/new-grading-criteria")
     public ResponseEntity<?> setGradingCriteria(@Valid @RequestBody GradingCriteria gradingCriteria) {
-        String staffId = authenticatedStaffProvider.getStaffId();
 
-        return institutionService.saveGradingCriteria(gradingCriteria, staffId);
+        institutionService.saveGradingCriteria(gradingCriteria);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/load-grading-criteria")

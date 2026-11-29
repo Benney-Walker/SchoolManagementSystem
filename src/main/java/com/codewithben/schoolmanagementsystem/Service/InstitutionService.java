@@ -10,8 +10,11 @@ import com.codewithben.schoolmanagementsystem.Entity.Staffs;
 import com.codewithben.schoolmanagementsystem.Repository.GradeSystemRepository;
 import com.codewithben.schoolmanagementsystem.Repository.InstitutiionRepository;
 import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.GradeBands;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +37,8 @@ public class InstitutionService {
 
     private final LoggingService loggingService;
 
+    private final AuthenticatedStaffProvider staffProvider;
+
 
     public ResponseEntity<?> addNewInstitution(String institutionName) {
         Institution institution = institutiionRepository.findByInstitutionName(institutionName).orElse(null);
@@ -50,49 +55,33 @@ public class InstitutionService {
         return ResponseEntity.status(HttpStatus.CONFLICT).body("Institution already exist");
     }
 
-    public ResponseEntity<?> saveGradingCriteria(GradingCriteria gradingCriteria, String staffId) {
-        String logData = "Lower Range: " + gradingCriteria.getLowerRange() + " Higher Range: " + gradingCriteria.getUpperRange()
-                + " Grade: " + gradingCriteria.getGrade() + " Description: " + gradingCriteria.getGradeDescription();
+    public void saveGradingCriteria(GradingCriteria gradingCriteria) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if(staff == null){
-            loggingService.logGeneralActivity(LogType.GRADE, LogAction.CREATE, logData, staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Staff Id"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
         GradeSystem criteria =
                 gradeSystemRepository.findByGradeAndInstitution_InstitutionId(
                         gradingCriteria.getGrade(),
-                        staff.getInstitution().getInstitutionId()
+                        caller.getInstitution().getInstitutionId()
                 ).orElse(null);
 
         if (criteria != null) {
-            loggingService.logGeneralActivity(LogType.GRADE, LogAction.CREATE, logData, staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Criteria already exist"
-            ));
+            throw new ConflictException("Criteria already exist");
         }
 
-        ResponseEntity<?> invalidBand = checkBand(gradingCriteria, null,
-                staff.getInstitution().getInstitutionId(), LogAction.CREATE, logData, staffId);
-        if (invalidBand != null) {
-            return invalidBand;
-        }
+        checkBand(gradingCriteria, null, caller.getInstitution().getInstitutionId());
+
 
         GradeSystem gradeSystem = new GradeSystem();
         gradeSystem.setLowerRange(gradingCriteria.getLowerRange());
         gradeSystem.setUpperRange(gradingCriteria.getUpperRange());
         gradeSystem.setGrade(gradingCriteria.getGrade());
         gradeSystem.setGradeDescription(gradingCriteria.getGradeDescription());
-        gradeSystem.setInstitution(staff.getInstitution());
+        gradeSystem.setInstitution(caller.getInstitution());
         gradeSystemRepository.save(gradeSystem);
-        utilityClass.evictGradeCache(staff.getInstitution().getInstitutionId());
+        utilityClass.evictGradeCache(caller.getInstitution().getInstitutionId());
 
-        loggingService.logGeneralActivity(LogType.GRADE, LogAction.CREATE, logData, staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
-
+        loggingService.logGeneralActivity(LogType.GRADE, LogAction.CREATE, "Saved new grading criteria", caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     public ResponseEntity<?> loadAllGradingCriteria(String staffId) {
@@ -168,11 +157,8 @@ public class InstitutionService {
             ));
         }
 
-        ResponseEntity<?> invalidBand = checkBand(gradingCriteria, criteria.getId(),
-                institutionId, LogAction.UPDATE, logData, staffId);
-        if (invalidBand != null) {
-            return invalidBand;
-        }
+        checkBand(gradingCriteria, criteria.getId(), institutionId);
+
 
         criteria.setLowerRange(gradingCriteria.getLowerRange());
         criteria.setUpperRange(gradingCriteria.getUpperRange());
