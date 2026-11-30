@@ -203,46 +203,34 @@ public class ReportService {
         }
     }
 
-    public ResponseEntity<?> generateMasterScoreSheet(String levelId, String semesterId, String staffId) {
+    public byte[] generateMasterScoreSheet(String levelId, String semesterId) {
 
-        // The class and term were not checked at all before.
-        ResultAccessService.Lookup<Staffs> viewer = resultAccess.viewer(staffId, LogType.REPORT);
-        if (viewer.failed()) {
-            return viewer.error();
-        }
-        ResultAccessService.Lookup<Level> levelLookup = resultAccess.level(viewer.value(), levelId, LogType.REPORT);
-        if (levelLookup.failed()) {
-            return levelLookup.error();
-        }
-        ResultAccessService.Lookup<Semester> semesterLookup = resultAccess.semester(viewer.value(), semesterId, LogType.REPORT);
-        if (semesterLookup.failed()) {
-            return semesterLookup.error();
-        }
+        Staffs caller = staffProvider.getStaff();
+
+        Level level = lookUpService.getLevelDetails(levelId);
+
+        Semester semester = lookUpService.getSemesterDetails(semesterId);
 
         List<Results> resultsList = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterID(levelId, semesterId);
         if (resultsList == null || resultsList.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.RESULT, LogAction.READ,"No records found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records found"
-            ));
+            throw new ResourceNotFoundException("No records found");
         }
 
         MasterScoreSheet masterScoreSheet = resultsService.generateMasterSheetRecord(resultsList);
 
         try {
             byte[] scoreSheetPdf = pdfGenerationService.generateMasterSheetScore(
-                    masterScoreSheet, viewer.value().getInstitution());
+                    masterScoreSheet, caller.getInstitution());
             loggingService.logGeneralActivity(
                     LogType.RESULT, LogAction.READ,
                     "Generated master score sheet for " + masterScoreSheet.getClassName(),
-                    staffId, LogStatus.SUCCESS
+                    caller.getStaffId(), LogStatus.SUCCESS
             );
-            return PdfResponses.pdf(scoreSheetPdf,
-                    masterScoreSheet.getClassName(), masterScoreSheet.getSemesterName(),
-                    masterScoreSheet.getAcademicYear(), "master sheet");
+            return scoreSheetPdf;
         } catch (Exception e)  {
-            return pdfFailed("master score sheet for " + masterScoreSheet.getClassName(), staffId, e);
+            log.error("Could not generate master score sheet {}", e.getMessage());
+            throw new InternalServerError("Could generate report. Contact developer!");
         }
     }
 

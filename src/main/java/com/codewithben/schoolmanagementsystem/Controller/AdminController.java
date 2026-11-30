@@ -182,9 +182,8 @@ public class AdminController {
     @GetMapping(value = "/v2/generate-master-sheet")
     public ResponseEntity<?> generateMasterScoreSheet(@RequestParam String levelId,
                                                       @RequestParam String semesterId) {
-        String staffId = authenticatedStaffProvider.getStaffId();
 
-        return reportService.generateMasterScoreSheet(levelId, semesterId, staffId);
+        return PdfResponses.pdf(reportService.generateMasterScoreSheet(levelId, semesterId));
     }
 
     @GetMapping("/v1/recent-logs")
