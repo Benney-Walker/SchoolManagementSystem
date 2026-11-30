@@ -282,15 +282,12 @@ public class ClassService {
 
     }
 
-    public ResponseEntity<?> updateSemesterInfo(FindSemester updateInfo, String staffId) {
+    public void updateSemesterInfo(FindSemester updateInfo) {
 
-        Semester semester = semesterRepository.findBySemesterID(updateInfo.getSemesterID()).orElse(null);
-        if (semester == null) {
-            loggingService.logGeneralActivity(LogType.TERM, LogAction.UPDATE, "Could not update semester info", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Server error! Contact developer"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
+
+        Semester semester = semesterRepository.findBySemesterID(updateInfo.getSemesterID())
+                .orElseThrow(() -> new ResourceNotFoundException("Term not found"));
 
         semester.setSemesterName(updateInfo.getSemesterName());
         semester.setSemesterStartDate(LocalDate.parse(updateInfo.getSemesterStartDate()));
@@ -299,9 +296,10 @@ public class ClassService {
         semesterRepository.save(semester);
 
         loggingService.logGeneralActivity(
-                LogType.TERM, LogAction.UPDATE, "Successfully updated " + semester.getSemesterName() + semester.getAcademicYear() + " info", staffId, LogStatus.SUCCESS
+                LogType.TERM, LogAction.UPDATE,
+                "Successfully updated " + semester.getSemesterName() + semester.getAcademicYear() + " info",
+                caller.getStaffId(), LogStatus.SUCCESS
         );
-        return ResponseEntity.ok().build();
     }
 
     public ResponseEntity<?> getClassSubjects(String levelId, String staffId) {

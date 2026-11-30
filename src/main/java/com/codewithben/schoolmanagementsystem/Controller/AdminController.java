@@ -124,9 +124,8 @@ public class AdminController {
     @PutMapping("/v1/update-semester-info")
     public ResponseEntity<?> updateSemesterInfo(@Valid @RequestBody FindSemester updateInfo) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.updateSemesterInfo(updateInfo, staffId);
+        classService.updateSemesterInfo(updateInfo);
+        return ResponseEntity.ok().build();
     }
 
     @PostMapping("/v1/add-new-class")
