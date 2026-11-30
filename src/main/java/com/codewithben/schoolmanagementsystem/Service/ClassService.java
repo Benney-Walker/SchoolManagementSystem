@@ -267,27 +267,19 @@ public class ClassService {
         );
     }
 
-    public ResponseEntity<?> findSemesterInfo(String semesterId, String staffId) {
+    public FindSemester findSemesterInfo(String semesterId) {
 
-        Semester semester = semesterRepository.findBySemesterID(semesterId).orElse(null);
-        if (semester == null) {
-            loggingService.logGeneralActivity(LogType.TERM, LogAction.READ, "Could not load term info", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Server error! Contact developer"
-            ));
-        }
+        Semester semester = semesterRepository.findBySemesterID(semesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Term not found"));
 
-        FindSemester findSemester = new FindSemester();
-        findSemester.setSemesterID(semesterId);
-        findSemester.setSemesterName(semester.getSemesterName());
-        findSemester.setSemesterStartDate(semester.getSemesterStartDate().toString());
-        findSemester.setSemesterEndDate(semester.getSemesterEndDate().toString());
-        findSemester.setAcademicYear(semester.getAcademicYear());
+        return FindSemester.builder()
+                .semesterID(semester.getSemesterID())
+                .semesterName(semester.getSemesterName())
+                .semesterStartDate(semester.getSemesterStartDate().toString())
+                .semesterEndDate(semester.getSemesterEndDate().toString())
+                .academicYear(semester.getAcademicYear())
+                .build();
 
-        loggingService.logGeneralActivity(
-                LogType.TERM, LogAction.READ, "Successfully loaded " + semester.getSemesterName() + semester.getAcademicYear(), staffId, LogStatus.SUCCESS
-        );
-        return ResponseEntity.ok(findSemester);
     }
 
     public ResponseEntity<?> updateSemesterInfo(FindSemester updateInfo, String staffId) {

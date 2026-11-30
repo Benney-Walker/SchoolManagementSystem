@@ -117,9 +117,8 @@ public class AdminController {
 
     @GetMapping("/v1/search-semester/{semesterId}")
     public ResponseEntity<?> searchSemesterInfo(@PathVariable String semesterId) {
-        String staffId = authenticatedStaffProvider.getStaffId();
 
-        return classService.findSemesterInfo(semesterId, staffId);
+        return ResponseEntity.ok(classService.findSemesterInfo(semesterId));
     }
 
     @PutMapping("/v1/update-semester-info")
