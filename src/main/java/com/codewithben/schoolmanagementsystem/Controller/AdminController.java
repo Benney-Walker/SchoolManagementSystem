@@ -131,9 +131,9 @@ public class AdminController {
     @PostMapping("/v1/add-new-class")
     public ResponseEntity<?> addNewClass(@RequestParam String gradeName,
                                          @RequestParam String instructorId) {
-        String staffId = authenticatedStaffProvider.getStaffId();
 
-        return classService.addNewClass(gradeName, instructorId, staffId);
+        classService.addNewClass(gradeName, instructorId);
+        return ResponseEntity.ok().build();
     }
 
     @PostMapping("/v1/add-subject")

@@ -16,6 +16,7 @@ import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -51,49 +52,39 @@ public class ClassService {
 
     private final IdGenerationService idService;
 
+    private final LookUpService lookUpService;
+
 
     @Transactional
-    public ResponseEntity<?> addNewClass(String className, String selectedStaff, String staffId) {
+    public void addNewClass(String className, String selectedStaff) {
 
-        Staffs staffs = staffsRepository.findByStaffId(selectedStaff).orElse(null);
-        if (staffs == null) {
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.CREATE, "Could not add class", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Server error! Contact developer"
-            ));
+        Staffs caller = staffProvider.getStaff();
+
+        Staffs staff = lookUpService.getStaffDetails(selectedStaff);
+
+        if (staff.getInstitution() != caller.getInstitution()) {
+            throw new ForbiddenException("You are allowed add class for different school");
         }
 
-        Institution institution = staffs.getInstitution();
-        if (institution == null) {
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.CREATE, "Could not add class", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Server error! Contact developer"
-            ));
-        }
-
-        Level level = levelRepository.findByLevelNameAndInstitution_InstitutionId(className, institution.getInstitutionId()).orElse(null);
+        Level level = levelRepository
+                .findByLevelNameAndInstitution_InstitutionId(
+                        className, caller.getInstitution().getInstitutionId())
+                .orElse(null);
 
         if (level == null) {
             level = new Level();
             level.setLevelName(className);
             level.setLevelID(("LEVEL"));
-            level.setInstitution(staffs.getInstitution());
-            level.setStaff(staffs);
+            level.setInstitution(caller.getInstitution());
+            level.setStaff(staff);
 
-            level = levelRepository.saveAndFlush(level);
+            levelRepository.saveAndFlush(level);
 
-            List<Level> levels = staffs.getLevel();
-            if (levels == null) {
-                levels = new ArrayList<>();
-            }
-            levels.add(level);
-
-            staffs.setLevel(levels);
-
-            staffsRepository.save(staffs);
-
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.CREATE, "Successfully added new class", staffId, LogStatus.SUCCESS);
-            return ResponseEntity.ok().build();
+            loggingService.logGeneralActivity(
+                    LogType.CLASS, LogAction.CREATE,
+                    "Successfully added new class",
+                    caller.getStaffId(), LogStatus.SUCCESS
+            );
         }
 
         loggingService.logGeneralActivity(LogType.CLASS, LogAction.CREATE, "Class already exists in system", staffId, LogStatus.FAILED);
