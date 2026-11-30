@@ -111,9 +111,8 @@ public class AdminController {
     @PutMapping("/v1/update-staff-info")
     public ResponseEntity<?> updateStaffInfo(@Valid @RequestBody FindStaffDTO info) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return staffService.updateStaffInfo(info, staffId);
+        staffService.updateStaffInfo(info);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/search-semester/{semesterId}")

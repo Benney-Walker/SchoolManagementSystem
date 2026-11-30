@@ -25,6 +25,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -262,13 +264,12 @@ public class StaffService {
         return ResponseEntity.ok(staffData);
     }
 
-    public ResponseEntity<?> updateStaffInfo(FindStaffDTO updateInfo, String staffId) {
+    public void updateStaffInfo(FindStaffDTO updateInfo) {
 
-        Staffs staff = staffsRepository.findByStaffId(updateInfo.getStaffId()).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.UPDATE, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Invalid Staff Id");
-        }
+        Staffs caller = staffProvider.getStaff();
+
+        Staffs staff = staffsRepository.findByStaffId(updateInfo.getStaffId())
+                .orElseThrow(() -> new IllegalArgumentException("Invalid staff Id"));
 
         staff.setFirstName(updateInfo.getFirstName().toUpperCase());
         staff.setLastName(updateInfo.getSurname().toUpperCase());
@@ -276,23 +277,20 @@ public class StaffService {
         staff.setDateOfBirth(LocalDate.parse(updateInfo.getDateOfBirth()));
         staff.setEmail(updateInfo.getEmail());
         staff.setPhoneNumber(updateInfo.getPhoneNumber());
-
-        List<String> newRoles = updateInfo.getStaffRoles();
-
-        staff.setRoles(updateStaffRoles(staff, newRoles));
         staff.setStaffStatus(StaffStatus.valueOf(updateInfo.getStaffStatus()));
         staffsRepository.save(staff);
+
+        updateStaffRoles(staff, updateInfo.getStaffRoles());
 
         loggingService.logGeneralActivity(
                 LogType.STAFF, LogAction.UPDATE,
                 "Updated staff information: " + staff.getFirstName() + " " + staff.getLastName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
-    private List<StaffRolesEntity> updateStaffRoles(Staffs staff, List<String> staffRoles) {
-        try {
-            List<StaffRolesEntity> existingRoles = staffRolesEntityRepo.findByStaff_StaffId(staff.getStaffId());
+    private void updateStaffRoles(Staffs staff, List<String> staffRoles) {
+
+            List<StaffRolesEntity> existingRoles = staff.getRoles();
             if (existingRoles != null && !existingRoles.isEmpty()) {
                 staffRolesEntityRepo.deleteAll(existingRoles);
             }
@@ -302,15 +300,10 @@ public class StaffService {
                 StaffRolesEntity findStaff = new StaffRolesEntity();
                 findStaff.setStaff(staff);
                 findStaff.setStaffRole(StaffRoles.valueOf(staffRole));
-                staffRolesEntityRepo.save(findStaff);
 
                 newRoles.add(findStaff);
             }
-
-            return newRoles;
-        } catch (IllegalArgumentException e) {
-            throw new RuntimeException(e);
-        }
+            staffRolesEntityRepo.saveAll(newRoles);
     }
 
     public ResponseEntity<?> countTotalStaffs(String staffId) {
