@@ -189,9 +189,7 @@ public class AdminController {
     @GetMapping("/v1/recent-logs")
     public ResponseEntity<?> getRecentActivities() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return loggingService.getRecentActivity(staffId);
+        return ResponseEntity.ok(loggingService.getRecentActivity());
     }
 
     @GetMapping("/v1/get-staff-logs")
@@ -199,19 +197,19 @@ public class AdminController {
                                           @RequestParam String fromDate,
                                           @RequestParam String toDate) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return loggingService.getStaffLogsBetween(
-                staffId, selectedStaffId, LocalDate.parse(fromDate), LocalDate.parse(toDate)
+        return ResponseEntity.ok(
+                loggingService.getStaffLogsBetween(
+                selectedStaffId, LocalDate.parse(fromDate), LocalDate.parse(toDate))
         );
     }
 
     @GetMapping("/v1/get-timely-logs")
     public ResponseEntity<?> getTimelyLogs(@RequestParam String fromDate,
                                            @RequestParam String toDate) {
-        String staffId = authenticatedStaffProvider.getStaffId();
 
-        return loggingService.getLogsBetween(staffId, LocalDate.parse(fromDate), LocalDate.parse(toDate));
+        return ResponseEntity.ok(
+                loggingService.getLogsBetween(LocalDate.parse(fromDate), LocalDate.parse(toDate))
+        );
     }
 
     @PostMapping("/v1/add-holiday")
