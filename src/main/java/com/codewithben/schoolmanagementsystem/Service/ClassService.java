@@ -14,7 +14,6 @@ import com.codewithben.schoolmanagementsystem.DTO.Subject.SubjectsHolder;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
-import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import jakarta.transaction.Transactional;
@@ -39,8 +38,6 @@ public class ClassService {
 
     private final LevelRepository levelRepository;
 
-    private final UtilityClass utilityClass;
-
     private final InstitutiionRepository institutiionRepository;
 
     private final SemesterRepository semesterRepository;
@@ -50,6 +47,8 @@ public class ClassService {
     private final LoggingService loggingService;
 
     private final AuthenticatedStaffProvider staffProvider;
+
+    private final IdGenerationService idService;
 
 
     @Transactional
@@ -76,7 +75,7 @@ public class ClassService {
         if (level == null) {
             level = new Level();
             level.setLevelName(className);
-            level.setLevelID(utilityClass.generateEntityId("LEVEL"));
+            level.setLevelID(("LEVEL"));
             level.setInstitution(staffs.getInstitution());
             level.setStaff(staffs);
 
@@ -184,7 +183,7 @@ public class ClassService {
 
         semester = new Semester();
         semester.setSemesterName(request.getSemesterName());
-        semester.setSemesterID(utilityClass.generateEntityId("SEMESTER"));
+        semester.setSemesterID(idService.generateEntityId("SEMESTER"));
         semester.setSemesterStartDate(startDate);
         semester.setSemesterEndDate(endDate);
         semester.setAcademicYear(request.getAcademicYear());

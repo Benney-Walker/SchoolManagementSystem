@@ -42,11 +42,11 @@ public class FeesService {
 
     private final StaffsRepository staffsRepository;
 
-    private final UtilityClass utilityClass;
-
     private final LoggingService loggingService;
 
     private final RabbitMQProducer rabbitMQProducer;
+
+    private final IdGenerationService idService;
 
 
     // Displays student Fees
@@ -490,7 +490,7 @@ public class FeesService {
             Fees fees = feesRepository.findBySemester_SemesterIDAndLevel_LevelID(newFees.getSemesterId(), level.getLevelID()).orElse(null);
             if (fees == null) {
                 fees = new Fees();
-                fees.setFeesId(utilityClass.generateEntityId("FEES"));
+                fees.setFeesId(utilityClass.getIdPrefix("FEES"));
                 fees.setAmountToBePayed(newFees.getFeesAmount());
                 fees.setSemester(semester);
                 fees.setLevel(level);
@@ -618,7 +618,7 @@ public class FeesService {
 
         // Create and save
         PaymentRecords paymentRecord = new PaymentRecords();
-        paymentRecord.setRecordsId(utilityClass.generateEntityId("FEES_PAYMENT"));
+        paymentRecord.setRecordsId(utilityClass.getIdPrefix("FEES_PAYMENT"));
         paymentRecord.setAmountPaid(newPayment.getAmountPaid());
         paymentRecord.setFeesBalance(newBalance);
         paymentRecord.setPersonWhoPaid(newPayment.getPayerName());

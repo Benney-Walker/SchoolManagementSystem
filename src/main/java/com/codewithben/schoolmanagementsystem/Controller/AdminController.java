@@ -181,9 +181,8 @@ public class AdminController {
     @GetMapping(value = "/v2/generate-class-report")
     public ResponseEntity<?> generateBulkClassReports(@RequestParam String levelId,
                                                       @RequestParam String semesterId) {
-        String staffId = authenticatedStaffProvider.getStaffId();
 
-        return reportService.generateClassBulkReport(staffId, levelId, semesterId);
+        return reportService.generateClassBulkReport(levelId, semesterId);
     }
 
     @GetMapping(value = "/v2/generate-sba-report")

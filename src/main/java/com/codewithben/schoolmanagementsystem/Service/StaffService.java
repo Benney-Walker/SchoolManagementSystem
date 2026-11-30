@@ -132,7 +132,7 @@ public class StaffService {
             ));
         }
 
-        String staffID = utilityClass.generateEntityId("STAFF");
+        String staffID = utilityClass.getIdPrefix("STAFF");
         Staffs newStaff = new Staffs();
         newStaff.setStaffId(staffID);
         newStaff.setFirstName(firstName.toUpperCase());
@@ -180,7 +180,7 @@ public class StaffService {
             ));
         }
 
-        String staffID = utilityClass.generateEntityId("STAFF");
+        String staffID = utilityClass.getIdPrefix("STAFF");
         Staffs newPrincipal = new Staffs();
         newPrincipal.setStaffId(staffID);
         newPrincipal.setFirstName(firstName.toUpperCase());

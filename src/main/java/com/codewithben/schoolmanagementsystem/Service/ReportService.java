@@ -6,12 +6,16 @@ import com.codewithben.schoolmanagementsystem.Constants.LogType;
 import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
 import com.codewithben.schoolmanagementsystem.DTO.Report.GenerateStudentResult;
 import com.codewithben.schoolmanagementsystem.DTO.Report.MasterScoreSheet;
+import com.codewithben.schoolmanagementsystem.DTO.Report.ReportOutcome;
 import com.codewithben.schoolmanagementsystem.DTO.Report.SbaReport;
 import com.codewithben.schoolmanagementsystem.DTO.Result.SbaRecords;
+import com.codewithben.schoolmanagementsystem.DTO.Semester.TermContext;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.PdfResponses;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -28,29 +32,23 @@ public class ReportService {
 
     private final ResultsRepository resultsRepository;
 
-    private final LevelRepository levelRepository;
-
-    private final SemesterRepository semesterRepository;
-
     private final JasperReportService jasperReportService;
 
     private final ResultsService resultsService;
 
-    private final AttendanceService attendanceService;
-
     private final LoggingService loggingService;
 
-    private final SubjectsRepository subjectsRepository;
-
     private final PdfGenerationService pdfGenerationService;
-
-    private final ConductService conductService;
-
-    private final UtilityClass utilityClass;
 
     private final ResultAccessService resultAccess;
 
     private final ReportCardService reportCardService;
+
+    private final AuthenticatedStaffProvider staffProvider;
+
+    private final LookUpService lookUpService;
+
+    private final UtilityClass utilityClass;
 
     public ResponseEntity<?> generateStudentReport(String studentId, String semesterId, String staffId) {
 
@@ -101,32 +99,19 @@ public class ReportService {
         }
     }
 
-    public ResponseEntity<?> generateClassBulkReport(String staffId, String levelId, String semesterId) {
+    public ResponseEntity<?> generateClassBulkReport(String levelId, String semesterId) {
+        Staffs caller = staffProvider.getStaff();
 
-        ResultAccessService.Lookup<Staffs> viewer = resultAccess.viewer(staffId, LogType.REPORT);
-        if (viewer.failed()) {
-            return viewer.error();
-        }
-        ResultAccessService.Lookup<Level> levelLookup = resultAccess.level(viewer.value(), levelId, LogType.REPORT);
-        if (levelLookup.failed()) {
-            return levelLookup.error();
-        }
-        Level level = levelLookup.value();
-        ResultAccessService.Lookup<Semester> semesterLookup = resultAccess.semester(viewer.value(), semesterId, LogType.REPORT);
-        if (semesterLookup.failed()) {
-            return semesterLookup.error();
-        }
-        Semester semester = semesterLookup.value();
+        Level level = lookUpService.getLevelDetails(levelId);
 
-        ReportCardService.TermContext term = reportCardService.termContext(semester);
+        Semester semester = lookUpService.getSemesterDetails(semesterId);
+
+        TermContext termContext = utilityClass.getTermContext(semester);
 
         List<Results> classResultsList = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterID(levelId, semesterId);
         if (classResultsList == null || classResultsList.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.REPORT, LogAction.READ, "No records are found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records are found"
-            ));
+            throw new ResourceNotFoundException("No records found for this class");
         }
 
         // Every report card in the class follows the same rules as a single one. Students who
@@ -136,7 +121,7 @@ public class ReportService {
             if (result.getStudent() == null || result.getStudent().getStudentStatus() == StudentStatus.INACTIVE) {
                 continue;
             }
-            ReportCardService.Outcome outcome = reportCardService.assemble(result, semester, term);
+            ReportOutcome outcome = reportCardService.assemble(result, semester, term);
             if (outcome.refused()) {
                 String studentName = result.getStudent().getFirstName() + " " + result.getStudent().getLastName();
                 loggingService.logGeneralActivity(LogType.REPORT, LogAction.READ,

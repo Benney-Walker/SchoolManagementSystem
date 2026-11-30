@@ -1,7 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
 import com.codewithben.schoolmanagementsystem.Constants.*;
-import com.codewithben.schoolmanagementsystem.DTO.Attendance.TodaysAbsentees;
 import com.codewithben.schoolmanagementsystem.DTO.RabbitMQ.Student.NewStudentFee;
 import com.codewithben.schoolmanagementsystem.DTO.Students.AddNewStudent;
 import com.codewithben.schoolmanagementsystem.DTO.Students.FindStudentDTO;
@@ -9,7 +8,6 @@ import com.codewithben.schoolmanagementsystem.DTO.Students.GraduatedStudentDTO;
 import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsHolder;
 import com.codewithben.schoolmanagementsystem.DTO.Students.UpdateStudentPersonalData;
 import com.codewithben.schoolmanagementsystem.Entity.*;
-import com.codewithben.schoolmanagementsystem.Entity.AttendanceRecords;
 import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.StudentEnrolment;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
@@ -83,7 +81,7 @@ public class StudentService {
             ));
         }
 
-        String studentId = utilityClass.generateEntityId("STUDENT");
+        String studentId = utilityClass.getIdPrefix("STUDENT");
 
         //Saving new student
         Students student = new Students();

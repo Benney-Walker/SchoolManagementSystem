@@ -14,8 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 @AllArgsConstructor
@@ -49,7 +47,7 @@ public class SubjectsService {
         }
 
         Subjects subjects = new Subjects();
-        String subjectId = utilityClass.generateEntityId("SUBJECT");
+        String subjectId = utilityClass.getIdPrefix("SUBJECT");
         subjects.setSubjectId(subjectId);
         subjects.setSubjectName(subjectName.toUpperCase());
         subjects.setLevel(level);

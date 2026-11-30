@@ -1,9 +1,7 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
-import com.codewithben.schoolmanagementsystem.Entity.GradeSystem;
-import com.codewithben.schoolmanagementsystem.Entity.Staffs;
-import com.codewithben.schoolmanagementsystem.Repository.GradeSystemRepository;
-import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
+import com.codewithben.schoolmanagementsystem.Entity.*;
+import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,6 +14,12 @@ public class LookUpService {
 
     private final GradeSystemRepository gradeSystemRepository;
 
+    private final LevelRepository levelRepository;
+
+    private final SemesterRepository semesterRepository;
+
+    private final EntityID_generationRepository idRepo;
+
     public Staffs getStaffDetails(String staffId) {
         return staffsRepository.findByStaffId(staffId)
                 .orElseThrow(() -> new ResourceNotFoundException("Staff member not found"));
@@ -25,5 +29,26 @@ public class LookUpService {
 
         return gradeSystemRepository.findById((long) id)
                 .orElseThrow(() -> new ResourceNotFoundException("Grading criteria not available in the system"));
+    }
+
+    public Level getLevelDetails(String levelId) {
+        return levelRepository.findByLevelID(levelId)
+                .orElseThrow(() -> new ResourceNotFoundException("Grade or class not found"));
+    }
+
+    public Semester getSemesterDetails(String semesterId) {
+        return semesterRepository.findBySemesterID(semesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Term not found"));
+    }
+
+    public long getCode(String entityName, long entityCode) {
+        EntityID_generation generateId = idRepo.findByEntityName(entityName).orElse(
+                new EntityID_generation(entityName, entityCode)
+        );
+
+        long code = generateId.getCode();
+        generateId.setCode(code + 1L);
+        idRepo.save(generateId);
+        return code;
     }
 }

@@ -1,12 +1,11 @@
 package com.codewithben.schoolmanagementsystem.Utility;
 
 import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
+import com.codewithben.schoolmanagementsystem.DTO.IDs.IdParameters;
+import com.codewithben.schoolmanagementsystem.DTO.Semester.TermContext;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
-import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
+import com.codewithben.schoolmanagementsystem.Service.AttendanceService;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -16,9 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Slf4j
-@RequiredArgsConstructor
-@Component
 public class UtilityClass {
 
     private final EntityID_generationRepository entityID_generationRepository;
@@ -27,7 +23,7 @@ public class UtilityClass {
 
     private final ResultsRepository resultsRepository;
 
-    private final StaffsRepository staffsRepository;
+    private final AttendanceService attendanceService;
 
     // Grade bands cached per institution. Each school configures its own grading
     // system, so the cache must be keyed by institutionId; a single shared entry
@@ -35,81 +31,57 @@ public class UtilityClass {
     private final Map<String, List<GradeSystem>> gradeCache = new ConcurrentHashMap<>();
 
     //Id generation method
-    public String generateEntityId(String entityName) {
-        String newCode = "";
+    public static IdParameters getIdPrefix(String entityName) {
+        IdParameters parameters = new IdParameters();
 
         switch (entityName) {
             case "STAFF" -> {
-                String prefix = "ST";
-                long entityCode = 100100L;
-                newCode = getStringCode(entityName, prefix, entityCode);
+                parameters.setCode(100100L);
+                parameters.setPrefix("ST");
 
             }
             case "STUDENT" -> {
-                String prefix = "STD";
-                long entityCode = 100200L;
-                newCode = getStringCode(entityName, prefix, entityCode);
+                parameters.setCode(100200L);
+                parameters.setPrefix("STD");
 
             }
             case "SUBJECT" -> {
-                String prefix = "SUB";
-                long entityCode = 100300L;
-                newCode = getStringCode(entityName, prefix, entityCode);
+                parameters.setCode(100300L);
+                parameters.setPrefix("SUB");
 
             }
             case "LEVEL" -> {
                 String prefix = "LV";
                 long entityCode = 100400L;
-                newCode = getStringCode(entityName, prefix, entityCode);
 
             }
             case "REPORT" -> {
-                String prefix = "RP";
-                long entityCode = 100500L;
-                newCode = getStringCode(entityName, prefix, entityCode);
+                parameters.setCode(100500L);
+                parameters.setPrefix("RP");
 
             }
             case "INSTITUTION" -> {
-                String prefix = "INS";
-                long entityCode = 100600L;
-                newCode = getStringCode(entityName, prefix, entityCode);
+                parameters.setCode(100600L);
+                parameters.setPrefix("INS");
 
             }
             case "SEMESTER" -> {
-                String prefix = "SE";
-                long entityCode = 100700L;
-                newCode = getStringCode(entityName, prefix, entityCode);
+                parameters.setCode(100700L);
+                parameters.setPrefix("SE");
 
             }
             case "FEES_PAYMENT" -> {
-                String prefix = "TX";
-                long entityCode = 100800300L;
-                newCode = getStringCode(entityName, prefix, entityCode);
+                parameters.setCode(100800300L);
+                parameters.setPrefix("TX");
+
             }
             case "FEES" -> {
-                String prefix = "FE";
-                long entityCode = 100900300L;
-                newCode = getStringCode(entityName, prefix, entityCode);
+                parameters.setCode(100900300L);
+                parameters.setPrefix("FE");
             }
         }
 
-        return newCode;
-    }
-
-    private String getStringCode(String entityName, String prefix, long entityCode) {
-        try {
-            EntityID_generation generateId = entityID_generationRepository.findByEntityName(entityName).orElse(
-                    new EntityID_generation(entityName, entityCode)
-            );
-            long code = generateId.getCode();
-            generateId.setCode(code + 1L);
-            entityID_generationRepository.save(generateId);
-
-            return prefix + code;
-        }catch (Exception ex) {
-            log.error("Failed to generate entity ID for entityName='{}' (prefix='{}')", entityName, prefix, ex);
-            return null;
-        }
+        return parameters;
     }
 
     //Load (Cached) list ordered by LowerRange, per institution
@@ -209,17 +181,22 @@ public class UtilityClass {
     // Start of the next term, or null when it isn't set up yet. Terms with missing dates are ignored
     // instead of failing the report card.
     public String getResumingDate(Semester semester) {
-        if (semester.getSemesterEndDate() == null || semester.getInstitution() == null
-                || semester.getInstitution().getSemester() == null) {
-            return null;
-        }
+
         List<Semester> nextSemester = semester.getInstitution().getSemester();
         return nextSemester.stream()
                 .filter(s -> s.getSemesterStartDate() != null)
                 .filter(s -> s.getSemesterStartDate().isAfter(semester.getSemesterEndDate()))
                 .min(Comparator.comparing(Semester::getSemesterStartDate))
                 .map(s -> s.getSemesterStartDate().toString())
-                .orElse(null);
+                .orElse("TO BE ANNOUNCED");
+    }
+
+    public TermContext getTermContext(Semester semester) {
+
+        return TermContext.builder()
+                .resumingDate(getResumingDate(semester))
+                .totalAttendance(String.valueOf(attendanceService.getTotalAttendanceCount(semester)))
+                .build();
     }
 
     public void updateResultTotals(Results result, Staffs updatedBy, int classSize) {

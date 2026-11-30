@@ -9,7 +9,6 @@ import com.codewithben.schoolmanagementsystem.Entity.Institution;
 import com.codewithben.schoolmanagementsystem.Entity.Staffs;
 import com.codewithben.schoolmanagementsystem.Repository.GradeSystemRepository;
 import com.codewithben.schoolmanagementsystem.Repository.InstitutiionRepository;
-import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.GradeBands;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
@@ -23,7 +22,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @AllArgsConstructor
 @Service
@@ -40,12 +38,14 @@ public class InstitutionService {
 
     private final LookUpService lookUpService;
 
+    private final IdGenerationService idService;
+
 
     public ResponseEntity<?> addNewInstitution(String institutionName) {
         Institution institution = institutiionRepository.findByInstitutionName(institutionName).orElse(null);
         if (institution == null) {
             institution = new Institution();
-            String id = utilityClass.generateEntityId("INSTITUTION");
+            String id = idService.generateEntityId("INSTITUTION");
             institution.setInstitutionId(id);
             institution.setInstitutionName(institutionName.toUpperCase());
             institution.setBroadcastHeader("::" + institutionName.toUpperCase() + ":: ");
