@@ -159,9 +159,8 @@ public class AdminController {
     @DeleteMapping("/v1/delete-subject/{subjectId}")
     public ResponseEntity<?> deleteSubjectData(@PathVariable String subjectId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return subjectsService.deleteSubjectData(subjectId, staffId);
+        subjectsService.deleteSubjectData(subjectId);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping(value = "/v2/generate-class-report")

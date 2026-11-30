@@ -102,21 +102,19 @@ public class SubjectsService {
         );
     }
 
-    public ResponseEntity<?> deleteSubjectData(String subjectId, String staffId) {
+    public void deleteSubjectData(String subjectId) {
 
-        Subjects subject = subjectsRepository.findBySubjectId(subjectId).orElse(null);
-        if (subject == null) {
-            loggingService.logGeneralActivity(LogType.SUBJECT, LogAction.DELETE, "Invalid subject Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Subject Id"
-            ));
+        Staffs caller = staffProvider.getStaff();
+
+        Subjects subject = lookUpService.getSubjectDetails(subjectId);
+        if (subject.getLevel().getInstitution() != caller.getInstitution()) {
+            throw new ForbiddenException("You are not allowed to perform this action");
         }
-
         subjectsRepository.delete(subject);
+
         loggingService.logGeneralActivity(
                 LogType.SUBJECT, LogAction.DELETE,
                 "Deleted subject: " + subject.getSubjectName() + " for " + subject.getLevel().getLevelName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 }
