@@ -3,7 +3,7 @@ package com.codewithben.schoolmanagementsystem.Controller;
 import com.codewithben.schoolmanagementsystem.DTO.Holiday.Holiday;
 import com.codewithben.schoolmanagementsystem.DTO.Result.GradingCriteria;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.AddNewSemester;
-import com.codewithben.schoolmanagementsystem.DTO.Class.FindAndUpdateClassInfo;
+import com.codewithben.schoolmanagementsystem.DTO.Class.ClassInfo;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.FindSemester;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.FindStaffDTO;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ResetStaffPassword;
@@ -17,7 +17,6 @@ import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -99,13 +98,11 @@ public class AdminController {
     @GetMapping("/v1/find-class-info/{levelId}")
     public ResponseEntity<?> findClassInfo(@PathVariable String levelId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.findClassInfo(levelId, staffId);
+        return ResponseEntity.ok(classService.findClassInfo(levelId));
     }
 
     @PutMapping("/v1/update-class-info")
-    public ResponseEntity<?> updateClassInfo(@Valid @RequestBody FindAndUpdateClassInfo updateInfo) {
+    public ResponseEntity<?> updateClassInfo(@Valid @RequestBody ClassInfo updateInfo) {
 
         String staffId = authenticatedStaffProvider.getStaffId();
 

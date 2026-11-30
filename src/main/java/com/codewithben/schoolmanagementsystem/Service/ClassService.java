@@ -7,7 +7,7 @@ import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
 import com.codewithben.schoolmanagementsystem.DTO.Class.LevelCaching;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.AddNewSemester;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.SemesterCaching;
-import com.codewithben.schoolmanagementsystem.DTO.Class.FindAndUpdateClassInfo;
+import com.codewithben.schoolmanagementsystem.DTO.Class.ClassInfo;
 import com.codewithben.schoolmanagementsystem.DTO.Class.GradeInformation;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.FindSemester;
 import com.codewithben.schoolmanagementsystem.DTO.Subject.SubjectsHolder;
@@ -16,6 +16,7 @@ import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -228,23 +229,24 @@ public class ClassService {
         return ResponseEntity.ok(gradesInformation);
     }
 
-    public ResponseEntity<?> findClassInfo(String levelId, String staffId) {
+    public ClassInfo findClassInfo(String levelId) {
 
-        Level level = levelRepository.findByLevelID(levelId).orElse(null);
-        if (level == null) {
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.READ, "Could not load class info", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Server error! Contact developer"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
-        loggingService.logGeneralActivity(LogType.CLASS, LogAction.READ, "Successfully loaded " + level.getLevelName() + "'s information", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(new FindAndUpdateClassInfo(
+        Level level = levelRepository.findByLevelID(levelId)
+                .orElseThrow(() -> new ResourceNotFoundException("Class or Grade not found"));
+
+        loggingService.logGeneralActivity(
+                LogType.CLASS, LogAction.READ,
+                "Successfully loaded " + level.getLevelName() + "'s information",
+                caller.getStaffId(), LogStatus.SUCCESS
+        );
+        return new ClassInfo(
                 level.getLevelID(), level.getLevelName(), level.getStaff().getStaffId()
-        ));
+        );
     }
 
-    public ResponseEntity<?> updateClassInfo(FindAndUpdateClassInfo updateInfo, String staffId) {
+    public ResponseEntity<?> updateClassInfo(ClassInfo updateInfo, String staffId) {
 
         Staffs staff = staffsRepository.findByStaffId(updateInfo.getStaffId()).orElse(null);
         if (staff == null) {

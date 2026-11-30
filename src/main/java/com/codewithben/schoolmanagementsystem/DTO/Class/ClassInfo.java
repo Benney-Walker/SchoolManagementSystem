@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class FindAndUpdateClassInfo {
+public class ClassInfo {
 
     @NotBlank(message = "Class (level) ID is required")
     private String levelId;
