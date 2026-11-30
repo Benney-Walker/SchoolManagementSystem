@@ -79,22 +79,16 @@ public class SubjectsService {
         );
     }
 
-    public ResponseEntity<?> updateSubjectData(SubjectDTO subjectDTO, String staffId) {
+    public void updateSubjectData(SubjectDTO subjectDTO) {
 
-        Subjects subject = subjectsRepository.findBySubjectId(subjectDTO.getSubjectId()).orElse(null);
-        if (subject == null) {
-            loggingService.logGeneralActivity(LogType.SUBJECT, LogAction.UPDATE, "Invalid subject Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Subject Id"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
-        Level level = levelRepository.findByLevelID(subjectDTO.getLevelId()).orElse(null);
-        if (level == null) {
-            loggingService.logGeneralActivity(LogType.SUBJECT, LogAction.UPDATE, "Invalid class Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid class Id"
-            ));
+        Subjects subject = lookUpService.getSubjectDetails(subjectDTO.getSubjectId());
+
+        Level level = lookUpService.getLevelDetails(subjectDTO.getLevelId());
+
+        if (subject.getLevel().getInstitution() != caller.getInstitution()) {
+            throw new ForbiddenException("You are not allowed to perform this action");
         }
 
         subject.setSubjectName(subjectDTO.getSubjectName());
@@ -102,9 +96,10 @@ public class SubjectsService {
         subjectsRepository.save(subject);
 
         loggingService.logGeneralActivity(
-                LogType.SUBJECT, LogAction.UPDATE, "Updated subject: " + subject.getSubjectName() + " for " + level.getLevelName(), staffId, LogStatus.SUCCESS
+                LogType.SUBJECT, LogAction.UPDATE,
+                "Updated subject: " + subject.getSubjectName() + " for " + level.getLevelName(),
+                caller.getStaffId(), LogStatus.SUCCESS
         );
-        return ResponseEntity.ok().build();
     }
 
     public ResponseEntity<?> deleteSubjectData(String subjectId, String staffId) {

@@ -152,9 +152,8 @@ public class AdminController {
     @PutMapping("/v1/update-subject-details")
     public ResponseEntity<?> updateSubjectData(@Valid @RequestBody SubjectDTO subjectDTO) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return subjectsService.updateSubjectData(subjectDTO, staffId);
+        subjectsService.updateSubjectData(subjectDTO);
+        return ResponseEntity.ok().build();
     }
 
     @DeleteMapping("/v1/delete-subject/{subjectId}")
