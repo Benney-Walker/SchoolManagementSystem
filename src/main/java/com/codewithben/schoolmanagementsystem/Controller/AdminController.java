@@ -146,9 +146,7 @@ public class AdminController {
     @GetMapping("/v1/load-subject-data/{subjectId}")
     public ResponseEntity<?> loadSubjectData(@PathVariable String subjectId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return subjectsService.loadSubjectData(subjectId, staffId);
+        return ResponseEntity.ok(subjectsService.loadSubjectData(subjectId));
     }
 
     @PutMapping("/v1/update-subject-details")

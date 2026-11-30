@@ -15,6 +15,7 @@ import com.codewithben.schoolmanagementsystem.Repository.SubjectsRepository;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -63,23 +64,19 @@ public class SubjectsService {
                 caller.getStaffId(), LogStatus.SUCCESS);
     }
 
-    public ResponseEntity<?> loadSubjectData(String subjectId, String staffId) {
+    public SubjectDTO loadSubjectData(String subjectId) {
 
-        Subjects subject = subjectsRepository.findBySubjectId(subjectId).orElse(null);
-        if (subject == null) {
-            loggingService.logGeneralActivity(LogType.SUBJECT, LogAction.READ, "Subject not found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Subject not found"
-            ));
+        Staffs caller = staffProvider.getStaff();
+
+        Subjects subject = lookUpService.getSubjectDetails(subjectId);
+        if (subject.getLevel().getInstitution() != caller.getInstitution()) {
+            throw new ForbiddenException("You are not allowed to perform this action");
         }
-
-        loggingService.logGeneralActivity(
-                LogType.SUBJECT, LogAction.READ, "Fetched subject data", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok( new SubjectDTO(
+        return new SubjectDTO(
                 subject.getSubjectId(),
                 subject.getSubjectName(),
                 subject.getLevel().getLevelID()
-        ));
+        );
     }
 
     public ResponseEntity<?> updateSubjectData(SubjectDTO subjectDTO, String staffId) {
