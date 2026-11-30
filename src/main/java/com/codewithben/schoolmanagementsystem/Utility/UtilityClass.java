@@ -1,5 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Utility;
 
+import com.codewithben.schoolmanagementsystem.Constants.CodeNames;
 import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
 import com.codewithben.schoolmanagementsystem.DTO.IDs.IdParameters;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.TermContext;
@@ -31,51 +32,51 @@ public class UtilityClass {
     private final Map<String, List<GradeSystem>> gradeCache = new ConcurrentHashMap<>();
 
     //Id generation method
-    public static IdParameters getIdPrefix(String entityName) {
+    public static IdParameters getIdPrefix(CodeNames codeNames) {
         IdParameters parameters = new IdParameters();
 
-        switch (entityName) {
-            case "STAFF" -> {
+        switch (codeNames) {
+            case STAFF -> {
                 parameters.setCode(100100L);
                 parameters.setPrefix("ST");
 
             }
-            case "STUDENT" -> {
+            case STUDENT -> {
                 parameters.setCode(100200L);
                 parameters.setPrefix("STD");
 
             }
-            case "SUBJECT" -> {
+            case SUBJECT -> {
                 parameters.setCode(100300L);
                 parameters.setPrefix("SUB");
 
             }
-            case "LEVEL" -> {
+            case LEVEL -> {
                 String prefix = "LV";
                 long entityCode = 100400L;
 
             }
-            case "REPORT" -> {
+            case REPORT -> {
                 parameters.setCode(100500L);
                 parameters.setPrefix("RP");
 
             }
-            case "INSTITUTION" -> {
+            case INSTITUTION -> {
                 parameters.setCode(100600L);
                 parameters.setPrefix("INS");
 
             }
-            case "SEMESTER" -> {
+            case SEMESTER -> {
                 parameters.setCode(100700L);
                 parameters.setPrefix("SE");
 
             }
-            case "FEES_PAYMENT" -> {
+            case FEES_PAYMENT -> {
                 parameters.setCode(100800300L);
                 parameters.setPrefix("TX");
 
             }
-            case "FEES" -> {
+            case FEES -> {
                 parameters.setCode(100900300L);
                 parameters.setPrefix("FE");
             }
