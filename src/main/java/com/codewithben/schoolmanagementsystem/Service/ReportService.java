@@ -14,7 +14,9 @@ import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.PdfResponses;
+import com.codewithben.schoolmanagementsystem.Utility.ReportUtil;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.InternalServerError;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +50,7 @@ public class ReportService {
 
     private final LookUpService lookUpService;
 
-    private final UtilityClass utilityClass;
+    private final AttendanceService attendanceService;
 
     public ResponseEntity<?> generateStudentReport(String studentId, String semesterId, String staffId) {
 
@@ -99,14 +101,14 @@ public class ReportService {
         }
     }
 
-    public ResponseEntity<?> generateClassBulkReport(String levelId, String semesterId) {
+    public byte[] generateClassBulkReport(String levelId, String semesterId) {
         Staffs caller = staffProvider.getStaff();
 
         Level level = lookUpService.getLevelDetails(levelId);
 
         Semester semester = lookUpService.getSemesterDetails(semesterId);
 
-        TermContext termContext = utilityClass.getTermContext(semester);
+        TermContext termContext = UtilityClass.getTermContext(semester);
 
         List<Results> classResultsList = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterID(levelId, semesterId);
@@ -118,25 +120,23 @@ public class ReportService {
         // have left (INACTIVE) get no report card, so they don't block the class.
         List<GenerateStudentResult> reportData = new ArrayList<>();
         for (Results result : classResultsList) {
-            if (result.getStudent() == null || result.getStudent().getStudentStatus() == StudentStatus.INACTIVE) {
+            if (result.getStudent().getStudentStatus() == StudentStatus.INACTIVE ||
+                    result.getStudent().getStudentStatus() == StudentStatus.GRADUATED) {
                 continue;
             }
-            ReportOutcome outcome = reportCardService.assemble(result, semester, term);
-            if (outcome.refused()) {
+
+            ReportOutcome outcome = ReportUtil.assemble(
+                    result, semester, termContext,
+                    attendanceService.getStudentPresentAttendanceCount(result.getStudent().getStudentId(), semesterId)
+            );
+            if (outcome.getStudentResult() == null) {
                 String studentName = result.getStudent().getFirstName() + " " + result.getStudent().getLastName();
-                loggingService.logGeneralActivity(LogType.REPORT, LogAction.READ,
-                        studentName + ": " + outcome.problem(), staffId, LogStatus.FAILED);
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                        "message", studentName + ": " + outcome.problem()
-                ));
+                throw new ResourceNotFoundException(studentName + ": " + outcome.getProblem());
             }
-            reportData.add(outcome.reportCard());
+            reportData.add(outcome.getStudentResult());
         }
         if (reportData.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.REPORT, LogAction.READ, "No records are found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records are found"
-            ));
+            throw new ResourceNotFoundException("No records found for this class");
         }
 
         try {
@@ -146,12 +146,17 @@ public class ReportService {
             loggingService.logGeneralActivity(
                     LogType.REPORT, LogAction.READ,
                     "Downloaded bulk report for " + level.getLevelName(),
-                    staffId, LogStatus.SUCCESS
+                    caller.getStaffId(), LogStatus.SUCCESS
             );
-            return PdfResponses.pdf(studentBulkReportPdf,
-                    level.getLevelName(), semester.getSemesterName(), semester.getAcademicYear(), "report cards");
+            return studentBulkReportPdf;
         } catch (Exception e) {
-            return pdfFailed("class report cards for " + level.getLevelName(), staffId, e);
+            log.error("Could not generate", e);
+            loggingService.logGeneralActivity(
+                    LogType.REPORT, LogAction.READ,
+                    "Could not generate ",
+                    caller.getStaffId(), LogStatus.FAILED);
+
+            throw new InternalServerError("Could not generate Pdf! Contact developer");
         }
     }
 
@@ -256,20 +261,6 @@ public class ReportService {
         } catch (Exception e)  {
             return pdfFailed("master score sheet for " + masterScoreSheet.getClassName(), staffId, e);
         }
-    }
-
-    /*
-     * A PDF that could not be filled or exported (usually a template that doesn't match the
-     * code; see JasperReportService.verifyTemplates). It used to be rethrown as a bare
-     * RuntimeException: a generic 500, no audit entry and, for some reports, no stack trace.
-     */
-    private ResponseEntity<?> pdfFailed(String what, String staffId, Exception e) {
-        log.error("Could not generate {}", what, e);
-        loggingService.logGeneralActivity(LogType.REPORT, LogAction.READ,
-                "Could not generate " + what, staffId, LogStatus.FAILED);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                "message", "Could not generate the report. Try again, or contact support if it keeps failing"
-        ));
     }
 
 }

@@ -232,20 +232,6 @@ public class ConductService {
         return ResponseEntity.ok().build();
     }
 
-    /** Conduct as printed on report cards; missing values come out empty rather than failing. */
-    public StudentConductReport getStudentConductReport(Conduct conduct) {
-        return StudentConductReport.builder()
-                .regular(ratingName(conduct.getRegular()))
-                .punctual(ratingName(conduct.getPunctual()))
-                .physicalAppearance(ratingName(conduct.getPhysicalAppearance()))
-                .social(ratingName(conduct.getSocial()))
-                .emotional(ratingName(conduct.getEmotional()))
-                .cognitiveSkills(ratingName(conduct.getCognitiveSkills()))
-                .facilitatorRemark(nullToEmpty(conduct.getClassTeacherRemark()))
-                .peculiarIssue(nullToEmpty(conduct.getPeculiarIssue()))
-                .build();
-    }
-
     private StudentConductRecord toRecord(Students student, String semesterId, Conduct conduct) {
         StudentConductRecord.StudentConductRecordBuilder row = StudentConductRecord.builder()
                 .studentId(student.getStudentId())
@@ -283,10 +269,6 @@ public class ConductService {
 
     private static ConductRatings rating(String value) {
         return ConductRules.parseRating(value).orElseThrow(); // validated above
-    }
-
-    private static String ratingName(ConductRatings rating) {
-        return rating == null ? "" : rating.name();
     }
 
     private static String nullToEmpty(String value) {

@@ -5,26 +5,13 @@ import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
 import com.codewithben.schoolmanagementsystem.DTO.IDs.IdParameters;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.TermContext;
 import com.codewithben.schoolmanagementsystem.Entity.*;
-import com.codewithben.schoolmanagementsystem.Repository.*;
-import com.codewithben.schoolmanagementsystem.Service.AttendanceService;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class UtilityClass {
-
-    private final EntityID_generationRepository entityID_generationRepository;
-
-    private final GradeSystemRepository gradeSystemRepository;
-
-    private final ResultsRepository resultsRepository;
-
-    private final AttendanceService attendanceService;
+public final class UtilityClass {
 
     // Grade bands cached per institution. Each school configures its own grading
     // system, so the cache must be keyed by institutionId; a single shared entry
@@ -181,7 +168,7 @@ public class UtilityClass {
 
     // Start of the next term, or null when it isn't set up yet. Terms with missing dates are ignored
     // instead of failing the report card.
-    public String getResumingDate(Semester semester) {
+    public static String getResumingDate(Semester semester) {
 
         List<Semester> nextSemester = semester.getInstitution().getSemester();
         return nextSemester.stream()
@@ -192,11 +179,11 @@ public class UtilityClass {
                 .orElse("TO BE ANNOUNCED");
     }
 
-    public TermContext getTermContext(Semester semester) {
+    public static TermContext getTermContext(Semester semester) {
 
         return TermContext.builder()
                 .resumingDate(getResumingDate(semester))
-                .totalAttendance(String.valueOf(attendanceService.getTotalAttendanceCount(semester)))
+                .totalAttendance(String.valueOf(getTotalAttendanceCount(semester)))
                 .build();
     }
 

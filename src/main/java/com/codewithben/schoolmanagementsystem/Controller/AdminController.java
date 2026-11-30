@@ -9,6 +9,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Staff.FindStaffDTO;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ResetStaffPassword;
 import com.codewithben.schoolmanagementsystem.DTO.Subject.AddNewSubject;
 import com.codewithben.schoolmanagementsystem.DTO.Subject.SubjectDTO;
+import com.codewithben.schoolmanagementsystem.Utility.PdfResponses;
 import jakarta.validation.Valid;
 import com.codewithben.schoolmanagementsystem.Repository.LevelRepository;
 import com.codewithben.schoolmanagementsystem.Repository.SemesterRepository;
@@ -167,7 +168,7 @@ public class AdminController {
     public ResponseEntity<?> generateBulkClassReports(@RequestParam String levelId,
                                                       @RequestParam String semesterId) {
 
-        return reportService.generateClassBulkReport(levelId, semesterId);
+        return PdfResponses.pdf(reportService.generateClassBulkReport(levelId, semesterId));
     }
 
     @GetMapping(value = "/v2/generate-sba-report")

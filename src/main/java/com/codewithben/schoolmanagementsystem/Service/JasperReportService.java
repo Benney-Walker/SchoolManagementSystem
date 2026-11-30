@@ -1,5 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
+import com.codewithben.schoolmanagementsystem.Constants.ReportTemplate;
 import com.codewithben.schoolmanagementsystem.DTO.Expenses.ExpensesRecord;
 import com.codewithben.schoolmanagementsystem.DTO.Expenses.ExpensesReport;
 import com.codewithben.schoolmanagementsystem.DTO.Report.GenerateStudentResult;
@@ -46,29 +47,6 @@ public class JasperReportService {
     /** Parameters every template must declare (the code always passes all five). */
     static final List<String> BRANDING_PARAMETERS =
             List.of("schoolName", "schoolMotto", "schoolAddress", "logo", "signature");
-
-    /**
-     * Each template, the bean that fills its main dataset, and the beans that fill its table
-     * datasets (by dataset name; "*" for any dataset not named).
-     */
-    enum ReportTemplate {
-        STUDENT_REPORT_CARD("/reports/student_report_card.jasper", GenerateStudentResult.class,
-                Map.of("SubjectsDataset", SubjectReportDTO.class)),
-        SBA_REPORT("/reports/sba_report.jasper", SbaReport.class,
-                Map.of("SbaRecordsDataset", SbaRecords.class)),
-        EXPENSES_REPORT("/reports/expenses_report.jasper", ExpensesReport.class,
-                Map.of("*", ExpensesRecord.class));
-
-        final String path;
-        final Class<?> bean;
-        final Map<String, Class<?>> datasetBeans;
-
-        ReportTemplate(String path, Class<?> bean, Map<String, Class<?>> datasetBeans) {
-            this.path = path;
-            this.bean = bean;
-            this.datasetBeans = datasetBeans;
-        }
-    }
 
     private final BrandingAssetService brandingAssetService;
 
@@ -258,6 +236,7 @@ public class JasperReportService {
         if (cached != null) {
             return cached;
         }
+
         try (InputStream template = getClass().getResourceAsStream(reportTemplate.path)) {
             if (template == null) {
                 throw new FileNotFoundException("Report template not found: " + reportTemplate.path);
