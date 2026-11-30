@@ -1,5 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
+import com.codewithben.schoolmanagementsystem.Constants.CodeNames;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
@@ -19,6 +20,8 @@ public class LookUpService {
     private final SemesterRepository semesterRepository;
 
     private final EntityID_generationRepository idRepo;
+
+    private final SubjectsRepository subjectsRepository;
 
     public Staffs getStaffDetails(String staffId) {
         return staffsRepository.findByStaffId(staffId)
@@ -41,14 +44,19 @@ public class LookUpService {
                 .orElseThrow(() -> new ResourceNotFoundException("Term not found"));
     }
 
-    public long getCode(String entityName, long entityCode) {
-        EntityID_generation generateId = idRepo.findByEntityName(entityName).orElse(
-                new EntityID_generation(entityName, entityCode)
+    public long getCode(CodeNames codeNames, long entityCode) {
+        EntityID_generation generateId = idRepo.findByEntityName(codeNames.name()).orElse(
+                new EntityID_generation(codeNames.name(), entityCode)
         );
 
         long code = generateId.getCode();
         generateId.setCode(code + 1L);
         idRepo.save(generateId);
         return code;
+    }
+
+    public Subjects getSubjectDetails(String subjectId) {
+        return subjectsRepository.findBySubjectId(subjectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Subject not found"));
     }
 }
