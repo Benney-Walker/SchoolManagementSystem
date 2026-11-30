@@ -104,9 +104,8 @@ public class AdminController {
     @PutMapping("/v1/update-class-info")
     public ResponseEntity<?> updateClassInfo(@Valid @RequestBody ClassInfo updateInfo) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.updateClassInfo(updateInfo, staffId);
+        classService.updateClassInfo(updateInfo);
+        return ResponseEntity.ok().build();
     }
 
     @PutMapping("/v1/update-staff-info")

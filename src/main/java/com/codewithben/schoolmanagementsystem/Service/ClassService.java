@@ -246,30 +246,25 @@ public class ClassService {
         );
     }
 
-    public ResponseEntity<?> updateClassInfo(ClassInfo updateInfo, String staffId) {
+    public void updateClassInfo(ClassInfo updateInfo) {
 
-        Staffs staff = staffsRepository.findByStaffId(updateInfo.getStaffId()).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.UPDATE, "Could not update class information", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Server Error! Contact developer"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
-        Level level = levelRepository.findByLevelID(updateInfo.getLevelId()).orElse(null);
-        if (level == null) {
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.UPDATE, "Invalid class Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Invalid level Id"
-            ));
-        }
+        Staffs staff = staffsRepository.findByStaffId(updateInfo.getStaffId())
+                .orElseThrow(() -> new ResourceNotFoundException("Staff not found"));
+
+        Level level = levelRepository.findByLevelID(updateInfo.getLevelId())
+                .orElseThrow(() -> new ResourceNotFoundException("Class or Grade not found"));
 
         level.setLevelName(updateInfo.getLevelName());
         level.setStaff(staff);
         levelRepository.save(level);
 
-        loggingService.logGeneralActivity(LogType.CLASS, LogAction.UPDATE, "N/A", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+        loggingService.logGeneralActivity(
+                LogType.CLASS, LogAction.UPDATE,
+                "Updated " + level.getLevelName() + " class information",
+                caller.getStaffId(), LogStatus.SUCCESS
+        );
     }
 
     public ResponseEntity<?> findSemesterInfo(String semesterId, String staffId) {
