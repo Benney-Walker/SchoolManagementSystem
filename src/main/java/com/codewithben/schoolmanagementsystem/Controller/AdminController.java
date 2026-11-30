@@ -175,9 +175,8 @@ public class AdminController {
     public ResponseEntity<?> generateSbaReport(@RequestParam String levelId,
                                                @RequestParam String semesterId,
                                                @RequestParam String subjectId) {
-        String staffId = authenticatedStaffProvider.getStaffId();
 
-        return reportService.generateSbaReport(staffId, levelId, semesterId, subjectId);
+        return PdfResponses.pdf(reportService.generateSbaReport(levelId, semesterId, subjectId));
     }
 
     @GetMapping(value = "/v2/generate-master-sheet")

@@ -160,36 +160,19 @@ public class ReportService {
         }
     }
 
-    public ResponseEntity<?> generateSbaReport(String staffId, String levelId, String semesterId, String subjectId) {
-        ResultAccessService.Lookup<Staffs> viewer = resultAccess.viewer(staffId, LogType.REPORT);
-        if (viewer.failed()) {
-            return viewer.error();
-        }
-        ResultAccessService.Lookup<Level> levelLookup = resultAccess.level(viewer.value(), levelId, LogType.REPORT);
-        if (levelLookup.failed()) {
-            return levelLookup.error();
-        }
-        Level level = levelLookup.value();
-        ResultAccessService.Lookup<Semester> semesterLookup = resultAccess.semester(viewer.value(), semesterId, LogType.REPORT);
-        if (semesterLookup.failed()) {
-            return semesterLookup.error();
-        }
-        Semester semester = semesterLookup.value();
-        // The subject must belong to this class (and so to the caller's school).
-        ResultAccessService.Lookup<Subjects> subjectLookup =
-                resultAccess.subject(viewer.value(), subjectId, level, LogType.REPORT);
-        if (subjectLookup.failed()) {
-            return subjectLookup.error();
-        }
-        Subjects subject = subjectLookup.value();
+    public byte[] generateSbaReport(String levelId, String semesterId, String subjectId) {
+        Staffs caller = staffProvider.getStaff();
+
+        Level level = lookUpService.getLevelDetails(levelId);
+
+        Semester semester = lookUpService.getSemesterDetails(semesterId);
+
+        Subjects subject = lookUpService.getSubjectDetails(subjectId);
 
         List<Results> resultsList = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterID(levelId, semesterId);
         if (resultsList == null || resultsList.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.REPORT, LogAction.READ,"No records found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records found"
-            ));
+            throw new ResourceNotFoundException("No records found for this subject");
         }
 
         List<SbaRecords> sbaRecords = resultsService.generateSbaRecords(resultsList, subjectId);
@@ -210,13 +193,13 @@ public class ReportService {
             loggingService.logGeneralActivity(
                     LogType.REPORT, LogAction.READ,
                     "Generated Sba report for " + level.getLevelName() + "' " +
-                            subject.getSubjectName(), staffId, LogStatus.SUCCESS
+                            subject.getSubjectName(),
+                    caller.getStaffId(), LogStatus.SUCCESS
             );
-            return PdfResponses.pdf(sbaReportPdf,
-                    level.getLevelName(), subject.getSubjectName(), semester.getSemesterName(),
-                    semester.getAcademicYear(), "SBA");
+            return sbaReportPdf;
         } catch (Exception e) {
-            return pdfFailed("SBA report for " + level.getLevelName() + " " + subject.getSubjectName(), staffId, e);
+            log.error("Could not generate sba {}", e.getMessage());
+            throw new InternalServerError("Could not generate sba report. Contact developer!");
         }
     }
 
