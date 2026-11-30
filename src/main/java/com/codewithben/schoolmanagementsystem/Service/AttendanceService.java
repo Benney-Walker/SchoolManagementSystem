@@ -442,45 +442,6 @@ public class AttendanceService {
         return presentDays.size();
     }
 
-    public int getTotalAttendanceCount(Semester semester) {
-        LocalDate startDate = semester.getSemesterStartDate();
-        LocalDate endDate = semester.getSemesterEndDate();
-        if (startDate == null || endDate == null) {
-            return 0;
-        }
-        List<SchoolHoliday> holidays = semester.getInstitution() == null || semester.getInstitution().getSchoolHolidays() == null
-                ? List.of() : semester.getInstitution().getSchoolHolidays();
-
-        // School days in the term: weekdays from start to end, minus school holidays (Ben, 2026-11-27).
-        int totalAttendance = 0;
-
-        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
-
-            DayOfWeek day = date.getDayOfWeek();
-            if (day.equals(DayOfWeek.SATURDAY) || day.equals(DayOfWeek.SUNDAY)) {
-                continue;
-            }
-
-            boolean isHoliday = false;
-
-            for (SchoolHoliday holiday : holidays) {
-                if (holiday.getStartDate() == null || holiday.getEndDate() == null) {
-                    continue;
-                }
-                if (!date.isBefore(holiday.getStartDate()) && !date.isAfter(holiday.getEndDate())) {
-                    isHoliday = true;
-                    break;
-                }
-            }
-
-            if (!isHoliday) {
-                totalAttendance++;
-            }
-        }
-
-        return totalAttendance;
-    }
-
     /*
      * PRESENT or ABSENT, any case; null for anything else. AttendanceStatus.valueOf threw on an
      * unknown status ("LATE", "", null), turning the whole request into a 500 that the
