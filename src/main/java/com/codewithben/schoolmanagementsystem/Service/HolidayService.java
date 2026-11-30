@@ -6,12 +6,12 @@ import com.codewithben.schoolmanagementsystem.Constants.LogStatus;
 import com.codewithben.schoolmanagementsystem.Constants.LogType;
 import com.codewithben.schoolmanagementsystem.DTO.Holiday.Holiday;
 import com.codewithben.schoolmanagementsystem.Entity.SchoolHoliday;
-import com.codewithben.schoolmanagementsystem.Entity.Semester;
 import com.codewithben.schoolmanagementsystem.Entity.Staffs;
 import com.codewithben.schoolmanagementsystem.Repository.SchoolHolidayRepository;
-import com.codewithben.schoolmanagementsystem.Repository.SemesterRepository;
 import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
-import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -34,15 +34,11 @@ public class HolidayService {
 
     private final LoggingService loggingService;
 
-    public ResponseEntity<?> addNewHoliday(String staffId, Holiday holiday) {
+    private final AuthenticatedStaffProvider staffProvider;
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            log.error("Could not find staff with Id {}", staffId);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Internal server error! Contact developer."
-            ));
-        }
+    public void addNewHoliday(Holiday holiday) {
+
+        Staffs caller = staffProvider.getStaff();
 
         //Check if holiday name exist for school
         SchoolHoliday existedHoliday =
@@ -50,34 +46,34 @@ public class HolidayService {
                         LocalDate.parse(holiday.getStartDate()),
                         LocalDate.parse(holiday.getEndDate()),
                         HolidayType.valueOf(holiday.getHolidayName()),
-                        staff.getInstitution().getInstitutionId()
+                        caller.getInstitution().getInstitutionId()
                 ).orElse(null);
-        if (existedHoliday == null) {
-
-            existedHoliday = new SchoolHoliday();
-            existedHoliday.setHolidayName(HolidayType.valueOf(holiday.getHolidayName()));
-            existedHoliday.setStartDate(LocalDate.parse(holiday.getStartDate()));
-            existedHoliday.setEndDate(LocalDate.parse(holiday.getEndDate()));
-            existedHoliday.setInstitution(staff.getInstitution());
-
-            loggingService.logGeneralActivity(LogType.SCHOOL_HOLIDAY, LogAction.CREATE, "N/A", staffId, LogStatus.SUCCESS);
-            schoolHolidayRepository.save(existedHoliday);
+        if (existedHoliday != null) {
+            throw new ConflictException("Holiday already exist");
         }
 
-        loggingService.logGeneralActivity(LogType.SCHOOL_HOLIDAY, LogAction.CREATE, "Holiday already exists", staffId, LogStatus.FAILED);
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                "message", "Holiday already exists"
-        ));
+        SchoolHoliday newHoliday = SchoolHoliday.builder()
+                .holidayName(HolidayType.valueOf(holiday.getHolidayName()))
+                .startDate(LocalDate.parse(holiday.getStartDate()))
+                .endDate(LocalDate.parse(holiday.getEndDate()))
+                .institution(caller.getInstitution())
+                .build();
+
+        schoolHolidayRepository.save(newHoliday);
+
+        loggingService.logGeneralActivity(
+                LogType.SCHOOL_HOLIDAY, LogAction.CREATE,
+                "Successfully added a holiday",
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
-    public ResponseEntity<?> updateHoliday(String staffId, Holiday holiday) {
+    public void updateHoliday(Holiday holiday) {
+
+        Staffs caller = staffProvider.getStaff();
 
         SchoolHoliday schoolHoliday = schoolHolidayRepository.findByHolidayId(holiday.getHolidayId()).orElse(null);
         if (schoolHoliday == null) {
-            loggingService.logGeneralActivity(LogType.SCHOOL_HOLIDAY, LogAction.UPDATE, "Invalid holiday Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid holiday Id"
-            ));
+            throw new ResourceNotFoundException("No holiday found for update");
         }
 
         schoolHoliday.setHolidayName(HolidayType.valueOf(holiday.getHolidayName()));
@@ -85,27 +81,20 @@ public class HolidayService {
         schoolHoliday.setEndDate(LocalDate.parse(holiday.getEndDate()));
         schoolHolidayRepository.save(schoolHoliday);
 
-        loggingService.logGeneralActivity(LogType.SCHOOL_HOLIDAY, LogAction.UPDATE, "N/A", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+        loggingService.logGeneralActivity(
+                LogType.SCHOOL_HOLIDAY, LogAction.UPDATE,
+                "Updated holiday info",
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
-    public ResponseEntity<?> loadAllHolidays(String staffId) {
+    public List<Holiday> loadAllHolidays() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            log.error("Could not find staff with Id {}", staffId);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Internal server error! Contact developer."
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
         List<SchoolHoliday> semesterHolidays = schoolHolidayRepository
-                .findByInstitution_InstitutionId(staff.getInstitution().getInstitutionId());
+                .findByInstitution_InstitutionId(caller.getInstitution().getInstitutionId());
         if (semesterHolidays == null || semesterHolidays.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.SCHOOL_HOLIDAY, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No holidays added yet"
-            ));
+            throw new ResourceNotFoundException("No records found");
         }
 
         //Retrieve holidays
@@ -122,7 +111,6 @@ public class HolidayService {
             holidayList.add(holiday);
         }
 
-        loggingService.logGeneralActivity(LogType.SCHOOL_HOLIDAY, LogAction.READ, "N/A", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(holidayList);
+        return holidayList;
     }
 }

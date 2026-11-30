@@ -214,24 +214,21 @@ public class AdminController {
 
     @PostMapping("/v1/add-holiday")
     public ResponseEntity<?> addNewHoliday(@Valid @RequestBody Holiday holiday) {
-        String staffId = authenticatedStaffProvider.getStaffId();
 
-        return holidayService.addNewHoliday(staffId, holiday);
+        holidayService.addNewHoliday(holiday);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/load-holidays")
     public ResponseEntity<?> loadHolidays() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return holidayService.loadAllHolidays(staffId);
+        return ResponseEntity.ok(holidayService.loadAllHolidays());
     }
 
     @PutMapping("/v1/update-holiday")
     public ResponseEntity<?> updateHoliday(@Valid @RequestBody Holiday holiday) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return holidayService.updateHoliday(staffId, holiday);
+        holidayService.updateHoliday(holiday);
+        return ResponseEntity.ok().build();
     }
 }
