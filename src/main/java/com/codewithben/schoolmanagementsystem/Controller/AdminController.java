@@ -138,13 +138,9 @@ public class AdminController {
 
     @PostMapping("/v1/add-subject")
     public ResponseEntity<?> saveNewSubject(@Valid @RequestBody AddNewSubject addNewSubject) {
-        String subjectName = addNewSubject.getSubjectName();
-        String levelId = addNewSubject.getGradeId();
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return subjectsService.addNewSubject(subjectName, levelId, staffId);
-
+        subjectsService.addNewSubject(addNewSubject);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/load-subject-data/{subjectId}")

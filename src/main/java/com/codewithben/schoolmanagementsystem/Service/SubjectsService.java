@@ -1,14 +1,20 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
+import com.codewithben.schoolmanagementsystem.Constants.CodeNames;
 import com.codewithben.schoolmanagementsystem.Constants.LogAction;
 import com.codewithben.schoolmanagementsystem.Constants.LogStatus;
 import com.codewithben.schoolmanagementsystem.Constants.LogType;
+import com.codewithben.schoolmanagementsystem.DTO.IDs.IdParameters;
+import com.codewithben.schoolmanagementsystem.DTO.Subject.AddNewSubject;
 import com.codewithben.schoolmanagementsystem.DTO.Subject.SubjectDTO;
 import com.codewithben.schoolmanagementsystem.Entity.Level;
+import com.codewithben.schoolmanagementsystem.Entity.Staffs;
 import com.codewithben.schoolmanagementsystem.Entity.Subjects;
 import com.codewithben.schoolmanagementsystem.Repository.LevelRepository;
 import com.codewithben.schoolmanagementsystem.Repository.SubjectsRepository;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,36 +32,35 @@ public class SubjectsService {
 
     private final SubjectsRepository subjectsRepository;
 
-    private final UtilityClass utilityClass;
+    private final LookUpService lookUpService;
 
-    public ResponseEntity<?> addNewSubject(String subjectName, String levelId, String staffId) {
+    private final AuthenticatedStaffProvider staffProvider;
 
-        Level level = levelRepository.findByLevelID(levelId).orElse(null);
-        if (level == null) {
-            loggingService.logGeneralActivity(LogType.SUBJECT, LogAction.CREATE, "Invalid Class Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Invalid Class Id"
-            ));
-        }
+    public void addNewSubject(AddNewSubject request) {
 
-        Subjects subject = subjectsRepository.findBySubjectNameAndLevel_LevelID(subjectName, levelId).orElse(null);
+        Staffs caller = staffProvider.getStaff();
+
+        Level level = lookUpService.getLevelDetails(request.getGradeId());
+
+        Subjects subject = subjectsRepository
+                .findBySubjectNameAndLevel_LevelID(request.getSubjectName(), request.getGradeId()).orElse(null);
         if (subject != null) {
-            loggingService.logGeneralActivity(LogType.SUBJECT, LogAction.CREATE, "Subject already exist", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Subject already exist"
-            ));
+            throw new ConflictException("Subject already exists");
         }
+
+        IdParameters parameters = UtilityClass.getIdPrefix(CodeNames.SUBJECT);
 
         Subjects subjects = new Subjects();
-        String subjectId = utilityClass.getIdPrefix("SUBJECT");
+        String subjectId = parameters.getPrefix() + lookUpService.getCode(CodeNames.SUBJECT, parameters.getCode());
         subjects.setSubjectId(subjectId);
-        subjects.setSubjectName(subjectName.toUpperCase());
+        subjects.setSubjectName(request.getSubjectName().toUpperCase());
         subjects.setLevel(level);
         subjectsRepository.saveAndFlush(subjects);
 
         loggingService.logGeneralActivity(
-                LogType.SUBJECT, LogAction.CREATE, "Added subject: " + subjectName + " for " + level.getLevelName(), staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                LogType.SUBJECT, LogAction.CREATE,
+                "Added subject: " + request.getSubjectName() + " for " + level.getLevelName(),
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     public ResponseEntity<?> loadSubjectData(String subjectId, String staffId) {
