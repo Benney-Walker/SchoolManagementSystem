@@ -5,6 +5,8 @@ import com.codewithben.schoolmanagementsystem.Constants.LogStatus;
 import com.codewithben.schoolmanagementsystem.Constants.LogType;
 import com.codewithben.schoolmanagementsystem.Constants.StaffRoles;
 import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
+import com.codewithben.schoolmanagementsystem.DTO.Result.ComputedScores;
+import com.codewithben.schoolmanagementsystem.DTO.Result.ScoreFieldErrors;
 import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
 import com.codewithben.schoolmanagementsystem.DTO.Subject.SubjectScores;
 import com.codewithben.schoolmanagementsystem.Entity.*;
@@ -148,12 +150,12 @@ public class ScoresService {
             throw new BadRequestException("Score records cannot be empty");
         }
 
-        List<ScoreRules.FieldError> scoreErrors = new ArrayList<>();
+        List<ScoreFieldErrors> scoreErrors = new ArrayList<>();
         for (StudentsScoresTable row : scores) {
             scoreErrors.addAll(ScoreRules.validate(row));
         }
         if (!scoreErrors.isEmpty()) {
-            throw new BadRequestException("Some records are invalid");
+            throw new BadRequestException("Some records are invalid. Verify all inputs.");
         }
 
         Semester semester = lookUpService.getSemesterDetails(semesterId);
@@ -188,14 +190,16 @@ public class ScoresService {
         // Only ACTIVE students who are in this subject's class can receive its scores. Anyone
         // else (unknown id, another school, another class, inactive or graduated) is skipped
         // and reported back, instead of being given a result in this class. One query.
-        List<String> requestedIds = scores.stream()
-                .map(StudentsScoresTable::getStudentId)
-                .distinct()
-                .toList();
+        List<String> requestedIds = scores.stream().map(
+                StudentsScoresTable::getStudentId
+                ).distinct().toList();
+
         String classId = subject.getLevel().getLevelID();
+
         Map<String, Students> eligibleStudentsById = new HashMap<>();
-        List<Map<String, String>> skipped = new ArrayList<>();
+
         Map<String, Students> foundById = new HashMap<>();
+
         for (Students student : studentsRepository.findByStudentIdIn(requestedIds)) {
             foundById.put(student.getStudentId(), student);
         }
@@ -206,14 +210,12 @@ public class ScoresService {
                     && student.getLevel() != null
                     && classId.equals(student.getLevel().getLevelID());
 
-            if (!inClass) {
-                skipped.add(Map.of("studentId", id, "reason", "Not a student of this class"));
-            } else if (student.getStudentStatus() != StudentStatus.ACTIVE) {
-                skipped.add(Map.of("studentId", id, "reason", "Student is not active"));
-            } else {
-                eligibleStudentsById.put(id, student);
+            if (inClass && student.getStudentStatus() == StudentStatus.ACTIVE) {
+                eligibleStudentsById.put(student.getStudentId(), student);
             }
+
         }
+
         if (eligibleStudentsById.isEmpty()) {
             loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE,
                     "No eligible students for " + subject.getSubjectName(), caller.getStaffId(), LogStatus.FAILED);
@@ -248,7 +250,7 @@ public class ScoresService {
 
             Students student = eligibleStudentsById.get(score.getStudentId());
             if (student == null) {
-                continue; // skipped above and reported in the response
+                continue;
             }
 
             // Get or create Results for this student + semester + level
@@ -314,26 +316,37 @@ public class ScoresService {
      * computed on the server (ScoreRules); the values the client sends for them are ignored, so
      * the stored total always matches the marks.
      */
-    public void saveNewScore(SubjectScore subjectScore, ScoreRules.ComputedScores computed, Results result,
+    public void saveNewScore(SubjectScore subjectScore, ComputedScores computed, Results result,
                              Subjects subject, Students student, Semester semester) {
+
+        List<GradeSystem> bands = getOrderedCacheList(semester.getInstitution().getInstitutionId());
 
         subjectScore.setSubject(subject);
         subjectScore.setStudent(student);
         subjectScore.setResults(result);
-        subjectScore.setProjectWork(computed.project());
-        subjectScore.setClassTest1(computed.classTest1());
-        subjectScore.setGroupWork(computed.groupWork());
-        subjectScore.setClassTest2(computed.classTest2());
-        subjectScore.setClassScore(computed.classScore());
-        subjectScore.setExamScore(computed.exam());
-        subjectScore.setCalculatedExamScore(computed.calculatedExamScore());
+        subjectScore.setProjectWork(computed.getProject());
+        subjectScore.setClassTest1(computed.getClassTest1());
+        subjectScore.setGroupWork(computed.getGroupWork());
+        subjectScore.setClassTest2(computed.getClassTest2());
+        subjectScore.setClassScore(computed.getClassScore());
+        subjectScore.setExamScore(computed.getExam());
+        subjectScore.setCalculatedExamScore(computed.getCalculatedExamScore());
         subjectScore.setSemester(semester);
         subjectScore.setGrade(
-                UtilityClass.extractGrade(computed.total(), student.getInstitution().getInstitutionId())
+                UtilityClass.extractGrade(computed.getTotal(), bands)
         );
         subjectScore.setGradeDescriptor(
-                utilityClass.extractDescription(computed.total(), student.getInstitution().getInstitutionId())
+                UtilityClass.extractDescription(computed.getTotal(), bands)
         );
-        subjectScore.setTotalScore(computed.total());
+        subjectScore.setTotalScore(computed.getTotal());
+    }
+
+    //Load (Cached) list ordered by LowerRange, per institution
+    private List<GradeSystem> getOrderedCacheList(String institutionId) {
+
+        return ScoreRules.gradeCache.computeIfAbsent(institutionId, id ->
+                gradeSystemRepository.findAllByInstitution_InstitutionId(id).stream()
+                        .sorted(Comparator.comparing(GradeSystem::getLowerRange))
+                        .toList());
     }
 }
