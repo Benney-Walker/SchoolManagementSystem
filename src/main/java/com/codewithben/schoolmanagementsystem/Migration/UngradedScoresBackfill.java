@@ -3,6 +3,7 @@ package com.codewithben.schoolmanagementsystem.Migration;
 import com.codewithben.schoolmanagementsystem.Entity.GradeSystem;
 import com.codewithben.schoolmanagementsystem.Entity.SubjectScore;
 import com.codewithben.schoolmanagementsystem.Repository.SubjectScoreRepository;
+import com.codewithben.schoolmanagementsystem.Service.ScoresService;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,7 +34,7 @@ public class UngradedScoresBackfill implements ApplicationRunner {
 
     private final SubjectScoreRepository subjectScoreRepository;
 
-    private final UtilityClass utilityClass;
+    private final ScoresService scoresService;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -48,8 +49,8 @@ public class UngradedScoresBackfill implements ApplicationRunner {
                 if (score.getStudent() == null || score.getStudent().getInstitution() == null) {
                     continue;
                 }
-                GradeSystem band = utilityClass.gradeBandFor(
-                        score.getTotalScore(), score.getStudent().getInstitution().getInstitutionId());
+                GradeSystem band = UtilityClass.gradeBandFor(
+                        score.getTotalScore(), scoresService.getOrderedCacheList(score.getStudent().getInstitution().getInstitutionId()));
                 if (band != null) {
                     score.setGrade(band.getGrade());
                     score.setGradeDescriptor(band.getGradeDescription());
