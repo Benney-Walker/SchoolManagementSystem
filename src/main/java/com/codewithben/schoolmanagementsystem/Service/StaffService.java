@@ -376,6 +376,11 @@ public class StaffService {
     public void resetStaffPassword(ResetStaffPassword reset) {
 
         Staffs caller = staffProvider.getStaff();
+        Staffs staff = lookUpService.getStaffDetails(reset.getStaffId());
+
+        if (!caller.getInstitution().equals(staff.getInstitution())) {
+            throw new ForbiddenException("You are allowed to perform this action");
+        }
 
         Set<StaffRoles> callerRoles = rolesOf(caller);
         if (!PasswordResetRules.mayResetPasswords(callerRoles)) {
@@ -387,13 +392,11 @@ public class StaffService {
             throw new BadRequestException(passwordProblem);
         }
 
-        Staffs staff = lookUpService.getStaffDetails(reset.getStaffId());
-
         if (!PasswordResetRules.mayReset(callerRoles, rolesOf(staff))) {
             loggingService.logGeneralActivity(LogType.STAFF, LogAction.RESET,
                     "Password reset refused for " + staff.getStaffId() + ": only a principal can reset a principal's password",
                     caller.getStaffId(), LogStatus.FAILED);
-            throw new UnauthorizedException("Only a principal can reset a principal's password");
+            throw new ForbiddenException("Only a principal can reset a principal's password");
         }
 
         if (bCryptPasswordEncoder.matches(reset.getNewPassword(), staff.getPassword())) {
