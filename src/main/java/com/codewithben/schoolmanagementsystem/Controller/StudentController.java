@@ -51,17 +51,14 @@ public class StudentController {
     @GetMapping("/v1/graduated-students")
     public ResponseEntity<?> loadGraduatedStudents(@RequestParam(required = false) String academicYear) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return studentService.getGraduatedStudents(academicYear, staffId);
+        return ResponseEntity.ok(studentService.getGraduatedStudents(academicYear));
     }
 
     @PostMapping("/v1/add-new-student")
     public ResponseEntity<?> enrollNewStudent(@Valid @RequestBody AddNewStudent addNewStudent) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return studentService.addNewStudent(addNewStudent, staffId);
+        studentService.addNewStudent(addNewStudent);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/load-subject-students/{subjectId}/{semesterId}")

@@ -12,6 +12,8 @@ import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.StudentEnrolment;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
@@ -56,38 +58,23 @@ public class StudentService {
 
     //Method for adding new student
     @Transactional
-    public ResponseEntity<?> addNewStudent(AddNewStudent addNewStudent, String staffId) {
+    public void addNewStudent(AddNewStudent addNewStudent) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(
-                    LogType.STUDENT,
-                    LogAction.CREATE,
-                    "Could not add student! Contact developer",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Could not add student! Contact developer"
-            ));
+        Staffs caller = staffProvider.getStaff();
+
+        Level level = lookUpService.getLevelDetails(addNewStudent.getLevelId());
+        if (!caller.getInstitution().equals(level.getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this action");
         }
-
-        // The class must be one of the caller's school: a student could otherwise be enrolled
-        // into another school's class (and billed with its fees).
-        SchoolScopeService.Scoped<Level> foundLevel =
-                schoolScopeService.level(staff, addNewStudent.getLevelId(), LogType.STUDENT, LogAction.CREATE);
-        if (foundLevel.failed()) return foundLevel.error();
-        Level level = foundLevel.value();
 
         LocalDate dob = LocalDate.parse(addNewStudent.getDateOfBirth(), DateTimeFormatter.ISO_DATE);
 
         boolean duplicateExists = studentsRepository
                 .existsByFirstNameAndLastNameAndDateOfBirthAndInstitution_InstitutionId(
-                        addNewStudent.getFirstName(), addNewStudent.getLastName(), dob, staff.getInstitution().getInstitutionId()
+                        addNewStudent.getFirstName(), addNewStudent.getLastName(), dob, caller.getInstitution().getInstitutionId()
                 );
         if (duplicateExists) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.CREATE, "Student already exist", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Student already exist"
-            ));
+            throw new ConflictException("Student with this name already exists");
         }
 
         String studentId = idGenerationService.generateEntityId(CodeNames.STUDENT);
@@ -106,7 +93,7 @@ public class StudentService {
         student.setNew(addNewStudent.isNew());
         student.setBorder(addNewStudent.isBorder());
         student.setRegistrationDate(LocalDate.now());
-        student.setInstitution(staff.getInstitution());
+        student.setInstitution(caller.getInstitution());
         student.setStudentStatus(StudentStatus.ACTIVE);
 
         studentsRepository.saveAndFlush(student);
@@ -120,8 +107,7 @@ public class StudentService {
                         + addNewStudent.getFirstName()
                         + " " + addNewStudent.getLastName()
                         + " for " + level.getLevelName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(studentId);
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     public FindStudentDTO findStudent(String studentId) {
@@ -142,16 +128,10 @@ public class StudentService {
      * Optionally limited to one academic year, e.g. "2025/2026".
      * Returns 200 with an empty list when there are none.
      */
-    public ResponseEntity<?> getGraduatedStudents(String academicYear, String staffId) {
+    public List<GraduatedStudentDTO> getGraduatedStudents(String academicYear) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.READ, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Could not load graduated students! Contact developer"
-            ));
-        }
-        String institutionId = staff.getInstitution().getInstitutionId();
+        Staffs caller = staffProvider.getStaff();
+        String institutionId = caller.getInstitution().getInstitutionId();
 
         Sort newestFirst = Sort.by(
                 Sort.Order.desc("graduationDate"),
@@ -177,8 +157,11 @@ public class StudentService {
                     .build());
         }
 
-        loggingService.logGeneralActivity(LogType.STUDENT, LogAction.READ, "Fetched graduated students", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(rows);
+        loggingService.logGeneralActivity(
+                LogType.STUDENT, LogAction.READ,
+                "Fetched graduated students",
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return rows;
     }
 
     private FindStudentDTO getStudentData(Students student) {
