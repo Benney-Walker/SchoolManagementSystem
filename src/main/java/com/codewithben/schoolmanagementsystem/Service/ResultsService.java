@@ -6,8 +6,13 @@ import com.codewithben.schoolmanagementsystem.Constants.LogType;
 import com.codewithben.schoolmanagementsystem.DTO.Report.*;
 import com.codewithben.schoolmanagementsystem.DTO.Result.SbaRecords;
 import com.codewithben.schoolmanagementsystem.DTO.Result.ViewStudentsSubjectsResults;
+import com.codewithben.schoolmanagementsystem.DTO.Semester.TermContext;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
+import com.codewithben.schoolmanagementsystem.Utility.ReportUtil;
+import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,43 +35,41 @@ public class ResultsService {
 
     private final ResultAccessService resultAccess;
 
-    public ResponseEntity<?> viewStudentResult(String studentId, String semesterId, String staffId) {
+    private final AuthenticatedStaffProvider staffProvider;
 
-        // Caller's own school only; accountants can't view results.
-        ResultAccessService.Lookup<Staffs> viewer = resultAccess.viewer(staffId, LogType.RESULT);
-        if (viewer.failed()) {
-            return viewer.error();
-        }
-        ResultAccessService.Lookup<Semester> semesterLookup = resultAccess.semester(viewer.value(), semesterId, LogType.RESULT);
-        if (semesterLookup.failed()) {
-            return semesterLookup.error();
-        }
-        Semester semester = semesterLookup.value();
+    private final LookUpService lookUpService;
 
-        ResultAccessService.Lookup<Results> resultLookup =
-                resultAccess.studentResult(viewer.value(), studentId, semester, LogType.RESULT);
-        if (resultLookup.failed()) {
-            return resultLookup.error();
-        }
-        Results studentResult = resultLookup.value();
+    private final AttendanceService attendanceService;
 
-        ReportCardService.Outcome outcome = reportCardService.assemble(
-                studentResult, semester, reportCardService.termContext(semester));
-        if (outcome.refused()) {
-            loggingService.logGeneralActivity(LogType.RESULT, LogAction.READ, outcome.problem(), staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", outcome.problem()
-            ));
+    public GenerateStudentResult viewStudentResult(String studentId, String semesterId) {
+
+        Staffs caller = staffProvider.getStaff();
+
+        Semester semester = lookUpService.getSemesterDetails(semesterId);
+
+        Results studentResult = lookUpService.getResultDetails(studentId, semesterId);
+
+        TermContext termContext = UtilityClass.getTermContext(semester);
+
+        ReportOutcome outcome = ReportUtil.assemble(
+                studentResult, semester, termContext,
+                attendanceService.getStudentPresentAttendanceCount(studentResult.getStudent().getStudentId(), semesterId)
+        );
+
+        if (outcome.getStudentResult() == null) {
+            String studentName = studentResult.getStudent().getFirstName() + " " + studentResult.getStudent().getLastName();
+            throw new ResourceNotFoundException(studentName + ": " + outcome.getProblem());
         }
-        GenerateStudentResult result = outcome.reportCard();
+
+        GenerateStudentResult result = outcome.getStudentResult();
 
         loggingService.logGeneralActivity(
                 LogType.RESULT, LogAction.READ,
                 "Downloaded report for " + studentResult.getStudent().getFirstName(),
-                staffId, LogStatus.SUCCESS);
+                caller.getStaffId(), LogStatus.SUCCESS);
         // (The "school-name" header is gone: the client doesn't use it, and a non-ASCII school
         // name can be garbled in an HTTP header.)
-        return ResponseEntity.ok(result);
+        return result;
     }
 
     public ResponseEntity<?> viewClassSemesterReport(String levelId, String semesterId, String staffId) {

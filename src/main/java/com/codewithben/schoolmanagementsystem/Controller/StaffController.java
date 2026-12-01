@@ -96,9 +96,7 @@ public class StaffController {
     public ResponseEntity<?> viewStudentResults(@RequestParam String studentId,
                                                 @RequestParam String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return resultsService.viewStudentResult(studentId, semesterId, staffId);
+        return ResponseEntity.ok(resultsService.viewStudentResult(studentId, semesterId));
     }
 
     @GetMapping("/v1/view-sba")
