@@ -12,6 +12,7 @@ import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.ReportUtil;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -45,14 +46,16 @@ public class ResultsService {
 
         Staffs caller = staffProvider.getStaff();
 
-        Semester semester = lookUpService.getSemesterDetails(semesterId);
-
         Results studentResult = lookUpService.getResultDetails(studentId, semesterId);
 
-        TermContext termContext = UtilityClass.getTermContext(semester);
+        if (!caller.getInstitution().equals(studentResult.getStudent().getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this action");
+        }
+
+        TermContext termContext = UtilityClass.getTermContext(studentResult.getSemester());
 
         ReportOutcome outcome = ReportUtil.assemble(
-                studentResult, semester, termContext,
+                studentResult, studentResult.getSemester(), termContext,
                 attendanceService.getStudentPresentAttendanceCount(studentResult.getStudent().getStudentId(), semesterId)
         );
 
