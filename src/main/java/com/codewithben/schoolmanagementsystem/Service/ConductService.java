@@ -7,7 +7,6 @@ import com.codewithben.schoolmanagementsystem.Constants.LogType;
 import com.codewithben.schoolmanagementsystem.Constants.StaffRoles;
 import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
 import com.codewithben.schoolmanagementsystem.DTO.Conduct.StudentConductRecord;
-import com.codewithben.schoolmanagementsystem.DTO.Conduct.StudentConductReport;
 import com.codewithben.schoolmanagementsystem.Entity.Conduct;
 import com.codewithben.schoolmanagementsystem.Entity.Institution;
 import com.codewithben.schoolmanagementsystem.Entity.Level;
@@ -39,6 +38,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+
+import static com.codewithben.schoolmanagementsystem.Utility.ReportUtil.ratingName;
 
 /**
  * Conduct records: six ratings plus the class teacher's remark and a peculiar issue, one per
