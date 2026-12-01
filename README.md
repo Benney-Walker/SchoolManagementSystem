@@ -76,23 +76,26 @@ flowchart TB
 ```
 com.codewithben.schoolmanagementsystem
 ├── Config/          RabbitMQConfig, SecurityBean, SmsConfig
-├── Constants/       Enums (roles, statuses, log types, conduct ratings, …)
-├── Controller/      6 REST controllers
-├── DTO/             Request/response records grouped by domain
+├── Constants/       14 enums (roles, statuses, log types, ID code names, terms, report templates, …)
+├── Controller/      7 REST controllers
+├── DTO/             Request/response classes grouped by domain (one class per file)
 ├── Entity/          23 JPA entities
 ├── Interface/       SmsInterface (provider abstraction)
+├── Migration/       One-off idempotent startup data fixes (ApplicationRunners)
 ├── Repository/      23 Spring Data repositories
-├── Service/         24 services (domain, finance, reporting, comms, messaging)
-└── Utility/         JWT, auth provider, exception handling, auth event listeners
+├── Service/         32 services (domain, finance, reporting, lookups, comms, messaging)
+├── Utility/         JWT, auth provider, business rules (scores, grades, payments, conduct, passwords), PDF helpers
+└── exceptions/      ApiException and its subclasses, GlobalExceptionHandler
 ```
 
 ### Service layer
 
 | Group | Services |
 |---|---|
-| Academics | `StudentService`, `StaffService`, `ClassService`, `SubjectsService`, `ScoresService`, `ResultsService`, `ConductService`, `AttendanceService`, `HolidayService` |
+| Academics | `StudentService`, `StaffService`, `ClassService`, `SubjectsService`, `ScoresService`, `ResultsService`, `ResultTotalsService`, `ConductService`, `AttendanceService`, `HolidayService` |
 | Finance | `FeesService`, `ExpensesService`, `SpecialPaymentService` |
-| Reporting | `ReportService`, `JasperReportService`, `PdfGenerationService` |
+| Reporting | `ReportService`, `JasperReportService`, `PdfGenerationService`, `BrandingAssetService`, `ObjectStorageService`, `SchoolProfileService` |
+| Lookups & access | `LookUpService` (find-or-404 by id; **not** school-scoped), `SchoolScopeService` and `ResultAccessService` (lookups limited to the caller's school), `IdGenerationService` (business ids from `CodeNames`) |
 | Platform | `InstitutionService`, `LoggingService`, `CustomUserDetailsService` |
 | Async / comms | `RabbitMQProducer`, `RabbitMQConsumer`, `AsyncService`, `BroadcastService`, `VynfySmsProvider` (`AgooSmsProvider` commented out) |
 
@@ -169,6 +172,26 @@ erDiagram
 | `LogAction` | CREATE, READ, UPDATE, DELETE, PROMOTE, LOGIN, RESET, SUBSCRIPTION, SYNC |
 | `LogStatus` | SUCCESS, FAILED |
 | `DeletionStatus` | TRUE, FALSE |
+| `CodeNames` | STAFF, STUDENT, SUBJECT, LEVEL, REPORT, INSTITUTION, SEMESTER, FEES_PAYMENT, FEES — business-id families (prefixes ST, STD, SUB, LV, RP, INS, SE, TX, FE) |
+| `Terms` | FIRST_TERM, SECOND_TERM, THIRD_TERM |
+| `ReportTemplate` | STUDENT_REPORT_CARD, SBA_REPORT, EXPENSES_REPORT — compiled template path and the beans that fill it |
+
+---
+
+## Error Responses
+
+Services throw an `ApiException` subclass; `exceptions/GlobalExceptionHandler` turns it into the response:
+
+| Exception | Status |
+|---|---|
+| `BadRequestException` | 400 |
+| `UnauthorizedException` | 401 |
+| `ForbiddenException` | 403 |
+| `ResourceNotFoundException` | 404 |
+| `ConflictException` | 409 |
+| `InternalServerError` | 500 |
+
+Body: `{timestamp, status, error, message, path}`. Bean-validation failures are 400 with `message` **and** `errors` both set to a `{field: message}` map. Bad credentials are 401 `{status, message}`. Any other exception is logged with its stack trace and answered 500 with a generic message. Multipart upload errors are handled by `Utility/UploadExceptionHandler` (413/400). Some services not yet converted still return `ResponseEntity` bodies of the form `{message}`.
 
 ---
 
@@ -330,10 +353,10 @@ All endpoints below require `Authorization: Bearer <accessToken>` unless noted. 
 | GET | `/v1/load-students/{levelId}` | Class roster |
 | GET | `/v1/find-student/{studentId}` | Student profile (graduates: `gradeId` null, graduation fields set) |
 | GET | `/v1/graduated-students` | The school's graduated students, newest first; optional `?academicYear=2025/2026` (200 with `[]` when none) |
-| POST | `/v1/add-new-student` | Enroll a student |
+| POST | `/v1/add-new-student` | Enroll a student (empty 200; the class must be the caller's school's, else 403) |
 | PUT | `/v1/update-student-data` | Update a student; status `GRADUATED` graduates them (`gradeId` is then not required); setting an inactive or graduated student to `ACTIVE` bills them for the current term |
 | GET | `/v1/load-subject-students/{subjectId}/{semesterId}` | Students to score |
-| POST | `/v1/save-scores/{subjectId}/{semesterId}` | Save subject scores |
+| POST | `/v1/save-scores/{subjectId}/{semesterId}` | Save subject scores (empty 200; invalid rows 400; students not active in the subject's class are skipped) |
 | GET | `/v1/load-students-for-attendance/{levelId}/{date}` | Roll-call list |
 | POST | `/v2/mark-attendance` | Submit attendance (only students of that class at your school are recorded; rows with a status other than PRESENT/ABSENT are skipped) |
 | GET | `/v1/attendance-records` | Attendance history |
@@ -343,7 +366,7 @@ All endpoints below require `Authorization: Bearer <accessToken>` unless noted. 
 | PUT | `/v1/repeat-student` | Repeat the current class (409 for graduates) |
 | GET | `/v3/generate-report-card` | Student report card (PDF) |
 
-Every `/api/student` endpoint that takes a student, class or term id only finds records of the caller's school; anything else is answered 404, like a missing record (`Service/SchoolScopeService`).
+Endpoints that take a student, class or term id check it against the caller's school (`SchoolScopeService`, or a comparison with the caller's institution after a `LookUpService` lookup); another school's record is answered 404 or 403 (403 on `add-new-student`, `reset-staff-password`, the report-card preview and the four result PDFs).
 
 ### `/api/finance` — Fees, payments, expenses
 
@@ -404,7 +427,7 @@ Report cards combine subject scores, computed class/exam splits, grading-band in
 
 **Template check at startup.** `JasperReportService.verifyTemplates` loads every `.jasper` when the app starts and logs an ERROR for a missing template, a branding parameter the template doesn't declare (a `.jasper` not recompiled after its `.jrxml` changed), or a field the data bean doesn't have. Check the startup log after every template change.
 
-**Responses.** All report PDFs go through `PdfResponses.pdf`: `Content-Disposition: inline; filename="Basic-6-First-Term-2026-2027-master-sheet.pdf"` and `Cache-Control: no-store` (report cards and expenses carry personal and financial data). A PDF that fails to generate is logged with its stack trace, audited as FAILED and answered with a 500 `{message}`.
+**Responses.** All report PDFs go through `PdfResponses.pdf`: `Content-Disposition: inline` with a file name built from the parts passed in (e.g. `Basic-6-First-Term-2026-2027-master-sheet.pdf`; `report.pdf` when none are passed, which is currently the case for the report card, class report, SBA and master sheet endpoints) and `Cache-Control: no-store` (report cards and expenses carry personal and financial data). A PDF that fails to generate is logged and answered with a 500 error body.
 
 | Report | Data passed to the template |
 |---|---|
@@ -488,10 +511,10 @@ Both authenticate with the same JWT flow and consume the endpoints above.
 
 | Metric | Value |
 |---|---|
-| Java sources | 186 |
+| Java sources | 228 main + 16 test |
 | Entities | 23 |
 | Repositories | 23 |
-| Services | 24 |
-| Controllers | 6 |
-| REST endpoints | 84 |
+| Services | 32 |
+| Controllers | 7 |
+| REST endpoints | 90 |
 | Roles | 5 (4 with system access) |
