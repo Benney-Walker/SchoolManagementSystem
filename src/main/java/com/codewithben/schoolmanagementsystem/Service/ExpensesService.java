@@ -14,7 +14,6 @@ import com.codewithben.schoolmanagementsystem.Repository.ExpensesRepo;
 import com.codewithben.schoolmanagementsystem.Repository.SemesterRepository;
 import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
 import com.codewithben.schoolmanagementsystem.Utility.PdfResponses;
-import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -56,7 +55,7 @@ public class ExpensesService {
 
     private final JasperReportService jasperReportService;
 
-    private final UtilityClass utilityClass;
+    private final AttendanceService attendanceService;
 
     public ResponseEntity<?> addNewExpenses(NewExpenses newExpenses, String staffId) {
 
@@ -156,7 +155,7 @@ public class ExpensesService {
             return sessionExpired();
         }
 
-        Semester semester = utilityClass.getCurrentSemester(staff.getInstitution());
+        Semester semester = attendanceService.getCurrentSemester(staff.getInstitution());
         if (semester == null) {
             return notFound(LogAction.READ, "Current semester not found", staffId);
         }
