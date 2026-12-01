@@ -1,11 +1,16 @@
 package com.codewithben.schoolmanagementsystem.Utility;
 
+import com.codewithben.schoolmanagementsystem.DTO.Result.ComputedScores;
+import com.codewithben.schoolmanagementsystem.DTO.Result.Mark;
+import com.codewithben.schoolmanagementsystem.DTO.Result.ScoreFieldErrors;
 import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
+import com.codewithben.schoolmanagementsystem.Entity.GradeSystem;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Validates one student's score row and computes the derived scores on the server.
@@ -22,30 +27,14 @@ import java.util.Map;
  */
 public final class ScoreRules {
 
-    public record ComputedScores(
-            double classTest1,
-            double classTest2,
-            double groupWork,
-            double project,
-            double exam,
-            double classScore,
-            double calculatedExamScore,
-            double total
-    ) {
-    }
-
-    public record FieldError(String studentId, String field, String message) {
-    }
-
-    private ScoreRules() {
-    }
+    public static final Map<String, List<GradeSystem>> gradeCache = new ConcurrentHashMap<>();
 
     /** The errors in a row, in field order; empty when the row is valid. */
-    public static List<FieldError> validate(StudentsScoresTable row) {
-        List<FieldError> errors = new ArrayList<>();
+    public static List<ScoreFieldErrors> validate(StudentsScoresTable row) {
+        List<ScoreFieldErrors> errors = new ArrayList<>();
         String studentId = row == null ? null : row.getStudentId();
         if (row == null || studentId == null || studentId.isBlank()) {
-            errors.add(new FieldError(studentId, "studentId", "Student Id is required"));
+            errors.add(new ScoreFieldErrors(studentId, "studentId", "Student Id is required"));
             if (row == null) {
                 return errors;
             }
@@ -53,7 +42,7 @@ public final class ScoreRules {
         for (Map.Entry<String, Mark> entry : marks(row).entrySet()) {
             String message = entry.getValue().problem();
             if (message != null) {
-                errors.add(new FieldError(studentId, entry.getKey(), message));
+                errors.add(new ScoreFieldErrors(studentId, entry.getKey(), message));
             }
         }
         return errors;
@@ -62,11 +51,11 @@ public final class ScoreRules {
     /** Computes the stored scores of a row that passed {@link #validate}. */
     public static ComputedScores compute(StudentsScoresTable row) {
         Map<String, Mark> marks = marks(row);
-        double classTest1 = marks.get("classTest1Score").value();
-        double classTest2 = marks.get("classTest2Score").value();
-        double groupWork = marks.get("groupWorkScore").value();
-        double project = marks.get("projectScore").value();
-        double exam = marks.get("examScore").value();
+        double classTest1 = round(marks.get("classTest1Score").value());
+        double classTest2 = round(marks.get("classTest2Score").value());
+        double groupWork = round(marks.get("groupWorkScore").value());
+        double project = round(marks.get("projectScore").value());
+        double exam = round(marks.get("examScore").value());
 
         double classScore = round((classTest1 + classTest2 + groupWork + project) / 100.0 * 50.0);
         double calculatedExamScore = round(exam / 100.0 * 50.0);
@@ -90,26 +79,11 @@ public final class ScoreRules {
         return marks;
     }
 
-    private record Mark(String label, String raw, double max) {
-
-        String problem() {
-            if (raw == null || raw.isBlank()) {
-                return label + " score is required";
-            }
-            double value;
-            try {
-                value = Double.parseDouble(raw.trim());
-            } catch (NumberFormatException e) {
-                return label + " score must be a number";
-            }
-            if (Double.isNaN(value) || Double.isInfinite(value) || value < 0 || value > max) {
-                return label + " score must be between 0 and " + (int) max;
-            }
-            return null;
-        }
-
-        double value() {
-            return round(Double.parseDouble(raw.trim()));
+    // Drop an institution's cached grade bands so the next lookup reloads them.
+    // Call after any create/update/delete of that institution's grading criteria.
+    public void evictGradeCache(String institutionId) {
+        if (institutionId != null) {
+            gradeCache.remove(institutionId);
         }
     }
 }
