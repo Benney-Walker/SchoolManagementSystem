@@ -48,6 +48,8 @@ public class FeesService {
 
     private final IdGenerationService idService;
 
+    private final AttendanceService attendanceService;
+
 
     // Displays student Fees
     public ResponseEntity<?> findStudentPaymentRecords(String studentId, String semesterId, String levelId, String staffId) {
@@ -271,7 +273,7 @@ public class FeesService {
         // A past term's balance was carried into the next term as its opening balance, so
         // changing it now wouldn't flow forward.
         StudentFeeRecord studentFeeRecord = paymentRecord.getFeeRecord();
-        Semester currentSemester = utilityClass.getCurrentSemester(staff.getInstitution());
+        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
         if (currentSemester == null || studentFeeRecord.getSemester() == null
                 || !currentSemester.getSemesterID().equals(studentFeeRecord.getSemester().getSemesterID())) {
             loggingService.logGeneralActivity(LogType.FEES, LogAction.DELETE,
@@ -332,7 +334,7 @@ public class FeesService {
         }
 
         //Figures are for the current term, looked up once for every class
-        Semester currentSemester = utilityClass.getCurrentSemester(staff.getInstitution());
+        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
         if (currentSemester == null) {
             loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Current semester not added to system", staffId, LogStatus.FAILED);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
@@ -413,7 +415,7 @@ public class FeesService {
      * students only (AsyncService), and the class fee report skips inactive ones.
      */
     private int billedStudentCount(Level level) {
-        return level.getStudents() == null ? 0 : utilityClass.getActiveStudents(level.getStudents()).size();
+        return level.getStudents() == null ? 0 : UtilityClass.getActiveStudents(level.getStudents()).size();
     }
 
     private static boolean isBilled(StudentFeeRecord record) {
@@ -490,7 +492,7 @@ public class FeesService {
             Fees fees = feesRepository.findBySemester_SemesterIDAndLevel_LevelID(newFees.getSemesterId(), level.getLevelID()).orElse(null);
             if (fees == null) {
                 fees = new Fees();
-                fees.setFeesId(utilityClass.getIdPrefix("FEES"));
+                fees.setFeesId(idService.generateEntityId(CodeNames.FEES));
                 fees.setAmountToBePayed(newFees.getFeesAmount());
                 fees.setSemester(semester);
                 fees.setLevel(level);
@@ -618,7 +620,7 @@ public class FeesService {
 
         // Create and save
         PaymentRecords paymentRecord = new PaymentRecords();
-        paymentRecord.setRecordsId(utilityClass.getIdPrefix("FEES_PAYMENT"));
+        paymentRecord.setRecordsId(idService.generateEntityId(CodeNames.FEES_PAYMENT));
         paymentRecord.setAmountPaid(newPayment.getAmountPaid());
         paymentRecord.setFeesBalance(newBalance);
         paymentRecord.setPersonWhoPaid(newPayment.getPayerName());
@@ -700,7 +702,7 @@ public class FeesService {
         }
 
         //Get current Semester
-        Semester currentSemester = utilityClass.getCurrentSemester(staff.getInstitution());
+        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
         if (currentSemester == null) {
             loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
@@ -738,7 +740,7 @@ public class FeesService {
         }
 
         //Get current Semester
-        Semester currentSemester = utilityClass.getCurrentSemester(staff.getInstitution());
+        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
         if (currentSemester == null) {
             loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
@@ -779,7 +781,7 @@ public class FeesService {
             ));
         }
 
-        Semester currentSemester = utilityClass.getCurrentSemester(staff.getInstitution());
+        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
         if (currentSemester == null) {
             loggingService.logGeneralActivity(
                     LogType.FEES,
