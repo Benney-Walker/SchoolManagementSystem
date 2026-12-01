@@ -14,8 +14,6 @@ import java.util.*;
 
 public final class ReportUtil {
 
-    private static final String TO_BE_ANNOUNCED = "To be announced";
-
     public static ReportOutcome assemble(Results result, Semester semester, TermContext termContext, int presentCount) {
         String problem = problemWith(result, semester);
         if (problem != null) {
@@ -133,7 +131,7 @@ public final class ReportUtil {
                 .build();
     }
 
-    private static String ratingName(ConductRatings rating) {
+    public static String ratingName(ConductRatings rating) {
         return rating == null ? "" : rating.name();
     }
 }
