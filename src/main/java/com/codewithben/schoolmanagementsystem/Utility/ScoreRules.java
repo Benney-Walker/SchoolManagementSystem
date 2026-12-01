@@ -81,7 +81,7 @@ public final class ScoreRules {
 
     // Drop an institution's cached grade bands so the next lookup reloads them.
     // Call after any create/update/delete of that institution's grading criteria.
-    public void evictGradeCache(String institutionId) {
+    public static void evictGradeCache(String institutionId) {
         if (institutionId != null) {
             gradeCache.remove(institutionId);
         }
