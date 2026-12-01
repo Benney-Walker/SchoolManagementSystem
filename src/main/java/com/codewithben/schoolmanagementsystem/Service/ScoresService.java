@@ -41,8 +41,6 @@ public class ScoresService {
 
     private final SubjectsRepository subjectsRepository;
 
-    private final SemesterRepository semesterRepository;
-
     private final ResultsRepository resultsRepository;
 
     private final SubjectScoreRepository subjectScoreRepository;
@@ -53,26 +51,19 @@ public class ScoresService {
 
     private final AuthenticatedStaffProvider staffProvider;
 
-    public ResponseEntity<?> loadStudentsForScores(String semesterId, String subjectId, String staffId) {
+    public SubjectScores loadStudentsForScores(String semesterId, String subjectId) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        Subjects subject = subjectsRepository.findBySubjectId(subjectId).orElse(null);
-        // Another school's subject is answered exactly like an unknown one.
-        if (subject == null || staff == null || !sameSchool(staff, subject.getLevel().getInstitution())) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.READ, "Invalid subject Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid subject Id"
-            ));
+        Staffs caller = staffProvider.getStaff();
+        Subjects subject = lookUpService.getSubjectDetails(subjectId);
+        if (!caller.getInstitution().equals(subject.getLevel().getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this operation");
         }
 
         //Gets the active students
         List<Students> students =
                 UtilityClass.getActiveStudents(subject.getLevel().getStudents());
         if (students.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.READ, "Class has no students", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Class has no students"
-            ));
+            throw new ResourceNotFoundException("No students found for subject's class or grade");
         }
 
         String subjectName = subject.getSubjectName();
@@ -131,10 +122,7 @@ public class ScoresService {
             subjectStudents.add(scoresTable);
         }
 
-        loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.READ, "N/A", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(
-                new SubjectScores(subjectName, subjectId, subjectStudents)
-        );
+        return new SubjectScores(subjectName, subjectId, subjectStudents);
     }
 
     @Transactional

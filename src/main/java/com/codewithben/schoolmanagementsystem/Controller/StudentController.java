@@ -65,9 +65,7 @@ public class StudentController {
     public ResponseEntity<?> getSubjectStudents(@PathVariable String subjectId,
                                                 @PathVariable String semesterId) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return scoresService.loadStudentsForScores(semesterId, subjectId, staffId);
+        return ResponseEntity.ok(scoresService.loadStudentsForScores(semesterId, subjectId));
     }
 
     @PostMapping("/v1/save-scores/{subjectId}/{semesterId}")
