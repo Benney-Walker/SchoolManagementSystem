@@ -93,13 +93,13 @@ public final class UtilityClass {
         return band == null ? null : band.getGradeDescription();
     }
 
-    public boolean isWeekend(LocalDate date) {
+    public static boolean isWeekend(LocalDate date) {
         DayOfWeek day = date.getDayOfWeek();
 
         return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY;
     }
 
-    public boolean isNotSchoolday(Semester semester, LocalDate selectedDate) {
+    public static boolean isNotSchoolday(Semester semester, LocalDate selectedDate) {
         List<SchoolHoliday> holidays = semester.getInstitution().getSchoolHolidays();
         if (holidays != null && !holidays.isEmpty()) {
             for (SchoolHoliday holiday : holidays) {
