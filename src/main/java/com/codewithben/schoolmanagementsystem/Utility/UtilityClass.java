@@ -39,8 +39,8 @@ public final class UtilityClass {
 
             }
             case LEVEL -> {
-                String prefix = "LV";
-                long entityCode = 100400L;
+                parameters.setPrefix("LV");
+                parameters.setCode(100400L);
 
             }
             case REPORT -> {
