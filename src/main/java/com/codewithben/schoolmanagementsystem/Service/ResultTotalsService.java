@@ -41,8 +41,6 @@ public class ResultTotalsService {
 
     private final SubjectScoreRepository subjectScoreRepository;
 
-    private final UtilityClass utilityClass;
-
     /**
      * @param affectedResults the results whose scores just changed (already flushed)
      * @param level           the class the scores were entered for
@@ -69,7 +67,7 @@ public class ResultTotalsService {
 
         Set<String> classSubjectIds = level.getSubjects() == null ? Set.of()
                 : level.getSubjects().stream().map(Subjects::getSubjectId).collect(Collectors.toSet());
-        int classSize = level.getStudents() == null ? 0 : utilityClass.getActiveStudents(level.getStudents()).size();
+        int classSize = level.getStudents() == null ? 0 : UtilityClass.getActiveStudents(level.getStudents()).size();
 
         for (Results result : results) {
             List<SubjectScore> scores = scoresByResult.getOrDefault(result.getResultId(), List.of());
