@@ -329,7 +329,7 @@ public class ScoresService {
         subjectScore.setCalculatedExamScore(computed.calculatedExamScore());
         subjectScore.setSemester(semester);
         subjectScore.setGrade(
-                utilityClass.extractGrade(computed.total(), student.getInstitution().getInstitutionId())
+                UtilityClass.extractGrade(computed.total(), student.getInstitution().getInstitutionId())
         );
         subjectScore.setGradeDescriptor(
                 utilityClass.extractDescription(computed.total(), student.getInstitution().getInstitutionId())

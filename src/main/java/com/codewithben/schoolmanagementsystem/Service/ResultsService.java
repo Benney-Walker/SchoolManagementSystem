@@ -8,13 +8,11 @@ import com.codewithben.schoolmanagementsystem.DTO.Result.SbaRecords;
 import com.codewithben.schoolmanagementsystem.DTO.Result.ViewStudentsSubjectsResults;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
-import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -26,25 +24,11 @@ import java.util.Map;
 @Service
 public class ResultsService {
 
-    private final LevelRepository levelRepository;
-
     private final LoggingService loggingService;
-
-    private final SemesterRepository semesterRepository;
 
     private final ResultsRepository resultsRepository;
 
-    private final AttendanceService attendanceService;
-
-    private final SubjectsRepository subjectsRepository;
-
-    private final UtilityClass utilityClass;
-
-    private final ConductService conductService;
-
     private final ResultAccessService resultAccess;
-
-    private final ReportCardService reportCardService;
 
     public ResponseEntity<?> viewStudentResult(String studentId, String semesterId, String staffId) {
 
@@ -66,8 +50,6 @@ public class ResultsService {
         }
         Results studentResult = resultLookup.value();
 
-        // Same rules as the PDF (ReportCardService): conduct recorded, every subject scored,
-        // third-term promotion done. The preview used to skip the promotion check.
         ReportCardService.Outcome outcome = reportCardService.assemble(
                 studentResult, semester, reportCardService.termContext(semester));
         if (outcome.refused()) {

@@ -44,45 +44,33 @@ public class ReportService {
 
     private final ResultAccessService resultAccess;
 
-    private final ReportCardService reportCardService;
-
     private final AuthenticatedStaffProvider staffProvider;
 
     private final LookUpService lookUpService;
 
     private final AttendanceService attendanceService;
 
-    public ResponseEntity<?> generateStudentReport(String studentId, String semesterId, String staffId) {
+    public byte[] generateStudentReport(String studentId, String semesterId) {
 
-        // Caller's own school only; accountants can't download report cards.
-        ResultAccessService.Lookup<Staffs> viewer = resultAccess.viewer(staffId, LogType.REPORT);
-        if (viewer.failed()) {
-            return viewer.error();
-        }
-        ResultAccessService.Lookup<Semester> semesterLookup = resultAccess.semester(viewer.value(), semesterId, LogType.REPORT);
-        if (semesterLookup.failed()) {
-            return semesterLookup.error();
-        }
-        Semester semester = semesterLookup.value();
+        Staffs caller = staffProvider.getStaff();
 
-        ResultAccessService.Lookup<Results> resultLookup =
-                resultAccess.studentResult(viewer.value(), studentId, semester, LogType.REPORT);
-        if (resultLookup.failed()) {
-            return resultLookup.error();
-        }
-        Results studentResult = resultLookup.value();
+        Semester semester = lookUpService.getSemesterDetails(semesterId);
+
+        Results studentResult = lookUpService.getResultDetails(studentId, semesterId);
 
         // One set of rules for preview, PDF and class report cards (ReportCardService):
         // conduct recorded, every subject scored, third-term promotion done.
-        ReportCardService.Outcome outcome = reportCardService.assemble(
-                studentResult, semester, reportCardService.termContext(semester));
-        if (outcome.refused()) {
-            loggingService.logGeneralActivity(LogType.REPORT, LogAction.READ, outcome.problem(), staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", outcome.problem()
-            ));
+        TermContext termContext = UtilityClass.getTermContext(semester);
+
+        ReportOutcome outcome = ReportUtil.assemble(
+                studentResult, semester, termContext,
+                attendanceService.getStudentPresentAttendanceCount(studentResult.getStudent().getStudentId(), semesterId)
+        );
+        if (outcome.getStudentResult() == null) {
+            String studentName = studentResult.getStudent().getFirstName() + " " + studentResult.getStudent().getLastName();
+            throw new ResourceNotFoundException(studentName + ": " + outcome.getProblem());
         }
-        GenerateStudentResult result = outcome.reportCard();
+        GenerateStudentResult result = outcome.getStudentResult();
 
         try {
             byte[] studentReport = jasperReportService.generateStudentReportCard(result, studentResult.getStudent().getInstitution());
@@ -91,7 +79,7 @@ public class ReportService {
                     LogType.REPORT, LogAction.READ,
                     "Downloaded report card for " + studentResult.getStudent().getFirstName() + " " +
                             studentResult.getStudent().getLastName(),
-                    staffId, LogStatus.SUCCESS
+                    caller.getStaffId(), LogStatus.SUCCESS
             );
             return PdfResponses.pdf(studentReport,
                     studentResult.getStudent().getFirstName(), studentResult.getStudent().getLastName(),

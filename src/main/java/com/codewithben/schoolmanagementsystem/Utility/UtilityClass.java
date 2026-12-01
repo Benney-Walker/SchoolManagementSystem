@@ -108,12 +108,6 @@ public final class UtilityClass {
         return band == null ? null : band.getGrade();
     }
 
-    //Extract grade Description (null when no band fits)
-    public String extractDescription(Double totalScore, String institutionId) {
-        GradeSystem band = gradeBandFor(totalScore, institutionId);
-        return band == null ? null : band.getGradeDescription();
-    }
-
     //Method for finding the current semester
     public Semester getCurrentSemester(Institution institution) {
         LocalDate currentDate = LocalDate.now();
