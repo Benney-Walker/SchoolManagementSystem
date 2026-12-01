@@ -366,7 +366,7 @@ All endpoints below require `Authorization: Bearer <accessToken>` unless noted. 
 | PUT | `/v1/repeat-student` | Repeat the current class (409 for graduates) |
 | GET | `/v3/generate-report-card` | Student report card (PDF) |
 
-Endpoints that take a student, class or term id check it against the caller's school (`SchoolScopeService`, or a comparison with the caller's institution after a `LookUpService` lookup); another school's record is answered 404 (403 for the class on `add-new-student`).
+Endpoints that take a student, class or term id check it against the caller's school (`SchoolScopeService`, or a comparison with the caller's institution after a `LookUpService` lookup); another school's record is answered 404 or 403 (403 on `add-new-student`, `reset-staff-password`, the report-card preview and the four result PDFs).
 
 ### `/api/finance` — Fees, payments, expenses
 
