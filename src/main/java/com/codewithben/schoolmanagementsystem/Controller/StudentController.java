@@ -45,9 +45,7 @@ public class StudentController {
     @GetMapping("/v1/find-student/{studentId}")
     public ResponseEntity<?> findStudent(@PathVariable String studentId) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return studentService.findStudent(studentId, staffId);
+        return ResponseEntity.ok(studentService.findStudent(studentId));
     }
 
     @GetMapping("/v1/graduated-students")

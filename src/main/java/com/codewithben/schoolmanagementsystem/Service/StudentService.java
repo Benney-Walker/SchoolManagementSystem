@@ -52,6 +52,8 @@ public class StudentService {
 
     private final AuthenticatedStaffProvider staffProvider;
 
+    private final LookUpService lookUpService;
+
     //Method for adding new student
     @Transactional
     public ResponseEntity<?> addNewStudent(AddNewStudent addNewStudent, String staffId) {
@@ -122,21 +124,16 @@ public class StudentService {
         return ResponseEntity.ok(studentId);
     }
 
-    public ResponseEntity<?> findStudent(String studentId, String staffId) {
+    public FindStudentDTO findStudent(String studentId) {
 
-        // Caller's school only: this returns the parent's name and phone number (issue 2).
-        SchoolScopeService.Scoped<Staffs> caller = schoolScopeService.caller(staffId);
-        if (caller.failed()) return caller.error();
-        SchoolScopeService.Scoped<Students> found =
-                schoolScopeService.student(caller.value(), studentId, LogType.STUDENT, LogAction.READ);
-        if (found.failed()) return found.error();
-        Students student = found.value();
+        Staffs caller = staffProvider.getStaff();
+        Students student = lookUpService.getStudentDetails(studentId);
 
-        loggingService.logGeneralActivity(
-                LogType.STUDENT, LogAction.READ,
-                "Fetched student information: " + student.getFirstName() + " " + student.getLastName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(getStudentData(student));
+        if (!caller.getInstitution().equals(student.getInstitution())) {
+            throw new ResourceNotFoundException("Student not found");
+        }
+
+        return getStudentData(student);
     }
 
     /**
