@@ -182,62 +182,6 @@ public final class UtilityClass {
         return totalAttendance;
     }
 
-    public void updateResultTotals(Results result, Staffs updatedBy, int classSize) {
-        List<SubjectScore> scores = result.getSubjectScores();
-
-        double total = 0.0;
-        if (scores == null || scores.isEmpty()) {
-            result.setTotalScore(0.0);
-            result.setAverageScore(0.0);
-        } else {
-
-            for(SubjectScore score : scores) {
-                total += score.getTotalScore();
-            }
-
-            result.setUpdatedBy(updatedBy);
-            result.setTotalScore(Double.parseDouble(String.format("%.1f", total)));
-            result.setAverageScore(Double.parseDouble(String.format("%.1f", total / scores.size())));
-            result.setClassSize(classSize);
-        }
-    }
-
-    public void reArrangePositions(List<Results> resultsList) {
-
-        if (resultsList == null || resultsList.isEmpty()) {
-            return;
-        }
-
-        int currentRank = 0;
-        double lastScore = -1.0;
-
-        for (int i = 0; i < resultsList.size(); i++) {
-            Results currentResult = resultsList.get(i);
-            double score = currentResult.getTotalScore();
-
-            if (score != lastScore) {
-                currentRank = i + 1;
-                lastScore = score;
-            }
-
-            currentResult.setPosition(ordinal(currentRank));
-        }
-
-        //resultsRepository.saveAll(resultsList);
-    }
-
-    private String ordinal(int number) {
-        if (number >= 11 && number <= 13) {
-            return number + "th";
-        }
-        return switch (number % 10) {
-            case 1 -> number + "st";
-            case 2 -> number + "nd";
-            case 3 -> number + "rd";
-            default -> number + "th";
-        };
-    }
-
     public static String toInternational(String rawNumber) {
         if (rawNumber == null || rawNumber.isEmpty()) {
             return null;
