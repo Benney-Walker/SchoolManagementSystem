@@ -25,6 +25,8 @@ public class LookUpService {
 
     private final ResultsRepository resultsRepository;
 
+    private final StudentsRepository studentsRepository;
+
     public Staffs getStaffDetails(String staffId) {
         return staffsRepository.findByStaffId(staffId)
                 .orElseThrow(() -> new ResourceNotFoundException("Staff member not found"));
@@ -65,5 +67,10 @@ public class LookUpService {
     public Results getResultDetails(String studentId, String semesterId) {
         return resultsRepository.findByStudent_StudentIdAndSemester_SemesterID(studentId, semesterId)
                 .orElseThrow(() -> new ResourceNotFoundException("No result record found"));
+    }
+
+    public Students getStudentDetails(String studentId) {
+        return studentsRepository.findByStudentId(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
     }
 }
