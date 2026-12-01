@@ -12,7 +12,9 @@ import com.codewithben.schoolmanagementsystem.DTO.RabbitMQ.Attendance.DailyAtten
 import com.codewithben.schoolmanagementsystem.DTO.RabbitMQ.Results.CreateResults;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -47,6 +49,8 @@ public class AttendanceService {
     private final RabbitMQProducer rabbitMQProducer;
 
     private final SchoolScopeService schoolScopeService;
+
+    private final AuthenticatedStaffProvider staffProvider;
 
     public ResponseEntity<?> loadStudentsForAttendance(String levelId, String attendanceDate, String staffId) {
 
@@ -363,35 +367,24 @@ public class AttendanceService {
     }
 
     //This loads all the absentees for the day
-    public ResponseEntity<?> getAbsentees(String staffId) {
+    public List<TodaysAbsentees> getAbsentees() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.READ, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Staff Id"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
-        List<Level> levels = staff.getInstitution().getLevel();
+        List<Level> levels = caller.getInstitution().getLevel();
         if (levels == null || levels.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.READ, "Institution has no classes yet", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Institution has no class yet"
-            ));
+            throw new ResourceNotFoundException("No classes or grades found");
         }
-
-        List<TodaysAbsentees> absentees = new ArrayList<>();
 
         List<AttendanceDate> markedClasses =  attendanceDateRepository
                 .findByAttendanceDateAndSemester_Institution_InstitutionId(
-                        LocalDate.now(), staff.getInstitution().getInstitutionId()
+                        LocalDate.now(), caller.getInstitution().getInstitutionId()
                 );
         if (markedClasses == null || markedClasses.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "No class has marked attendance yet", staffId, LogStatus.FAILED);
-            return ResponseEntity.ok(absentees);
+            throw new ResourceNotFoundException("No attendance has been marked yet");
         }
 
+        List<TodaysAbsentees> absentees = new ArrayList<>();
         for (AttendanceDate attendanceDate : markedClasses) {
 
             if (attendanceDate.getAttendanceRecords() == null || attendanceDate.getAttendanceRecords().isEmpty()) {
@@ -419,8 +412,7 @@ public class AttendanceService {
             }
         }
 
-        loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "fetched absentees for today", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(absentees);
+        return absentees;
     }
 
     public int getStudentPresentAttendanceCount(String studentId, String semesterId) {

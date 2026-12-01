@@ -33,9 +33,7 @@ public class StudentController {
     @GetMapping("/v1/absent-students")
     public ResponseEntity<?> getAbsentees() {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return attendanceService.getAbsentees(staffId);
+        return ResponseEntity.ok(attendanceService.getAbsentees());
     }
 
     @GetMapping("/v1/total-students")
