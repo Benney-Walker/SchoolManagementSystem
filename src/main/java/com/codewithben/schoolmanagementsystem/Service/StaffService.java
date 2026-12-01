@@ -12,7 +12,6 @@ import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.JwtUtility;
 import com.codewithben.schoolmanagementsystem.Utility.PasswordResetRules;
-import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
@@ -25,8 +24,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -36,8 +33,6 @@ public class StaffService {
     private final StaffsRepository staffsRepository;
 
     private final AuthenticationManager authenticationManager;
-
-    private final UtilityClass utilityClass;
 
     private final BCryptPasswordEncoder bCryptPasswordEncoder;
 
@@ -50,6 +45,8 @@ public class StaffService {
     private final AuthenticatedStaffProvider staffProvider;
 
     private final LookUpService lookUpService;
+
+    private final IdGenerationService idGenerationService;
 
     public LoginResponse staffAuthentication(LoginRequest request) {
 
@@ -134,7 +131,7 @@ public class StaffService {
             ));
         }
 
-        String staffID = utilityClass.getIdPrefix("STAFF");
+        String staffID = idGenerationService.generateEntityId(CodeNames.STAFF);
         Staffs newStaff = new Staffs();
         newStaff.setStaffId(staffID);
         newStaff.setFirstName(firstName.toUpperCase());
@@ -182,7 +179,7 @@ public class StaffService {
             ));
         }
 
-        String staffID = utilityClass.getIdPrefix("STAFF");
+        String staffID = idGenerationService.generateEntityId(CodeNames.STAFF);
         Staffs newPrincipal = new Staffs();
         newPrincipal.setStaffId(staffID);
         newPrincipal.setFirstName(firstName.toUpperCase());
