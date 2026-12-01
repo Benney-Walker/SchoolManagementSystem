@@ -67,8 +67,8 @@ public class ScoresService {
 
         //Gets the active students
         List<Students> students =
-                utilityClass.getActiveStudents(subject.getLevel().getStudents());
-        if (students == null || students.isEmpty()) {
+                UtilityClass.getActiveStudents(subject.getLevel().getStudents());
+        if (students.isEmpty()) {
             loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.READ, "Class has no students", staffId, LogStatus.FAILED);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
                     "message", "Class has no students"
@@ -342,7 +342,7 @@ public class ScoresService {
     }
 
     //Load (Cached) list ordered by LowerRange, per institution
-    private List<GradeSystem> getOrderedCacheList(String institutionId) {
+    public List<GradeSystem> getOrderedCacheList(String institutionId) {
 
         return ScoreRules.gradeCache.computeIfAbsent(institutionId, id ->
                 gradeSystemRepository.findAllByInstitution_InstitutionId(id).stream()
