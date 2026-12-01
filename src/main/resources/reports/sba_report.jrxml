@@ -77,7 +77,7 @@
             <element kind="textField" uuid="a2f3b4c5-d6e7-4f80-9102-132435465768" x="70" y="135" width="290" height="15">
                 <expression><![CDATA[$F{subjectName}]]></expression>
             </element>
-            <element kind="component" uuid="b3a4c5d6-e7f8-4091-0213-243546576879" x="10" y="165" width="782" height="60">
+            <element kind="component" uuid="b3a4c5d6-e7f8-4091-0213-243546576879" x="10" y="165" width="762" height="60">
                 <component kind="table">
                     <datasetRun uuid="c4b5d6e7-f809-4102-1324-354657687980" subDataset="SbaRecordsDataset">
                         <dataSourceExpression><![CDATA[new net.sf.jasperreports.engine.data.JRBeanCollectionDataSource($F{sbaRecords})]]></dataSourceExpression>
