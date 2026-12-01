@@ -1,5 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
+import com.codewithben.schoolmanagementsystem.Constants.CodeNames;
 import com.codewithben.schoolmanagementsystem.Constants.LogAction;
 import com.codewithben.schoolmanagementsystem.Constants.LogStatus;
 import com.codewithben.schoolmanagementsystem.Constants.LogType;
@@ -11,7 +12,7 @@ import com.codewithben.schoolmanagementsystem.Repository.GradeSystemRepository;
 import com.codewithben.schoolmanagementsystem.Repository.InstitutiionRepository;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.GradeBands;
-import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.Utility.ScoreRules;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
@@ -26,7 +27,6 @@ import java.util.List;
 @AllArgsConstructor
 @Service
 public class InstitutionService {
-    private final UtilityClass utilityClass;
 
     private final InstitutiionRepository institutiionRepository;
 
@@ -45,7 +45,7 @@ public class InstitutionService {
         Institution institution = institutiionRepository.findByInstitutionName(institutionName).orElse(null);
         if (institution == null) {
             institution = new Institution();
-            String id = idService.generateEntityId("INSTITUTION");
+            String id = idService.generateEntityId(CodeNames.INSTITUTION);
             institution.setInstitutionId(id);
             institution.setInstitutionName(institutionName.toUpperCase());
             institution.setBroadcastHeader("::" + institutionName.toUpperCase() + ":: ");
@@ -80,7 +80,7 @@ public class InstitutionService {
         gradeSystem.setGradeDescription(gradingCriteria.getGradeDescription());
         gradeSystem.setInstitution(caller.getInstitution());
         gradeSystemRepository.save(gradeSystem);
-        utilityClass.evictGradeCache(caller.getInstitution().getInstitutionId());
+        ScoreRules.evictGradeCache(caller.getInstitution().getInstitutionId());
 
         loggingService.logGeneralActivity(LogType.GRADE, LogAction.CREATE, "Saved new grading criteria", caller.getStaffId(), LogStatus.SUCCESS);
     }
@@ -138,7 +138,7 @@ public class InstitutionService {
         criteria.setGrade(request.getGrade());
         criteria.setGradeDescription(request.getGradeDescription());
         gradeSystemRepository.save(criteria);
-        utilityClass.evictGradeCache(criteria.getInstitution().getInstitutionId());
+        ScoreRules.evictGradeCache(criteria.getInstitution().getInstitutionId());
 
         loggingService.logGeneralActivity(
                 LogType.GRADE, LogAction.UPDATE,
