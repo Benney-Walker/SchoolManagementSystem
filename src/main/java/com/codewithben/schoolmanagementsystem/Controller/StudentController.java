@@ -39,9 +39,7 @@ public class StudentController {
     @GetMapping("/v1/total-students")
     public ResponseEntity<?> loadTotalStudents() {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return studentService.countTotalStudents(staffId);
+        return ResponseEntity.ok(studentService.countTotalStudents());
     }
 
     @GetMapping("/v1/find-student/{studentId}")

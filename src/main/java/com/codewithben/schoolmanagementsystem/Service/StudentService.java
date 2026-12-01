@@ -9,8 +9,10 @@ import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsHolder;
 import com.codewithben.schoolmanagementsystem.DTO.Students.UpdateStudentPersonalData;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.StudentEnrolment;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -27,13 +29,12 @@ import java.util.Map;
 @AllArgsConstructor
 @Service
 public class StudentService {
+
     private final StaffsRepository staffsRepository;
 
     private final LevelRepository levelRepository;
 
     private final StudentsRepository studentsRepository;
-
-    private final UtilityClass utilityClass;
 
     private final ResultsRepository resultsRepository;
 
@@ -44,6 +45,12 @@ public class StudentService {
     private final StudentFeeRecordRepository studentFeeRecordRepository;
 
     private final SchoolScopeService schoolScopeService;
+
+    private final IdGenerationService idGenerationService;
+
+    private final AttendanceService attendanceService;
+
+    private final AuthenticatedStaffProvider staffProvider;
 
     //Method for adding new student
     @Transactional
@@ -81,7 +88,7 @@ public class StudentService {
             ));
         }
 
-        String studentId = utilityClass.getIdPrefix("STUDENT");
+        String studentId = idGenerationService.generateEntityId(CodeNames.STUDENT);
 
         //Saving new student
         Students student = new Students();
@@ -201,28 +208,16 @@ public class StudentService {
         }
     }
 
-    public ResponseEntity<?> countTotalStudents(String staffId) {
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.READ, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid staff Id"
-            ));
+    public int countTotalStudents() {
+
+        Staffs caller = staffProvider.getStaff();
+
+        List<Students> students = UtilityClass.getActiveStudents(caller.getInstitution().getStudents());
+        if (students.isEmpty()) {
+            throw new ResourceNotFoundException("No students registered yet");
         }
 
-        List<Students> students = utilityClass.getActiveStudents(staff.getInstitution().getStudents());
-        if (students == null || students.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.READ, "Institution has no students", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Institution has no student"
-            ));
-        }
-
-        loggingService.logGeneralActivity(
-                LogType.STUDENT, LogAction.READ,
-                "Read total student count",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(students.size());
+        return students.size();
     }
 
     // Transactional: the status change and any re-activation billing event belong together. The
@@ -319,7 +314,7 @@ public class StudentService {
      * the student is billed when the fees are set.
      */
     private void billReactivatedStudent(Students student, Level level) {
-        Semester currentSemester = utilityClass.getCurrentSemester(student.getInstitution());
+        Semester currentSemester = attendanceService.getCurrentSemester(student.getInstitution());
         if (currentSemester == null) {
             return;
         }
@@ -362,7 +357,7 @@ public class StudentService {
      * of the most recent term that has started. Null if the school has no terms.
      */
     private String resolveAcademicYear(Institution institution) {
-        Semester current = utilityClass.getCurrentSemester(institution);
+        Semester current = attendanceService.getCurrentSemester(institution);
         if (current != null) {
             return current.getAcademicYear();
         }
@@ -540,7 +535,7 @@ public class StudentService {
 
         result.setPromotionTo("Repeated");
         // The result's own class: same as the student's for a repeat, and never null.
-        result.setClassSize(utilityClass.getActiveStudents(result.getLevel().getStudents()).size());
+        result.setClassSize(UtilityClass.getActiveStudents(result.getLevel().getStudents()).size());
         resultsRepository.save(result);
 
         loggingService.logGeneralActivity(
