@@ -9,8 +9,13 @@ import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
 import com.codewithben.schoolmanagementsystem.DTO.Subject.SubjectScores;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.ScoreRules;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -40,9 +45,11 @@ public class ScoresService {
 
     private final SubjectScoreRepository subjectScoreRepository;
 
-    private final UtilityClass utilityClass;
-
     private final ResultTotalsService resultTotalsService;
+
+    private final LookUpService lookUpService;
+
+    private final AuthenticatedStaffProvider staffProvider;
 
     public ResponseEntity<?> loadStudentsForScores(String semesterId, String subjectId, String staffId) {
 
@@ -129,80 +136,50 @@ public class ScoresService {
     }
 
     @Transactional
-    public ResponseEntity<?> saveScores(String staffId, String subjectId, String semesterId, List<StudentsScoresTable> scores) {
+    public void saveScores(String subjectId, String semesterId, List<StudentsScoresTable> scores) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.SYNC, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Invalid staff Id"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
         // Check every row before touching the database. Bean Validation does not run on a List
         // request body, so this is the real input check. Invalid input returns 400 (which the
         // desktop outbox treats as permanent), instead of a NumberFormatException/NPE 500 that
         // the outbox retries forever and that blocks every queued change behind it.
         if (scores == null || scores.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE, "No scores sent", staffId, LogStatus.FAILED);
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "No scores to save"
-            ));
+            throw new BadRequestException("Score records cannot be empty");
         }
+
         List<ScoreRules.FieldError> scoreErrors = new ArrayList<>();
         for (StudentsScoresTable row : scores) {
             scoreErrors.addAll(ScoreRules.validate(row));
         }
         if (!scoreErrors.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE,
-                    "Rejected scores: " + scoreErrors.size() + " invalid value(s)", staffId, LogStatus.FAILED);
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Some scores are invalid. " + scoreErrors.getFirst().studentId() + ": "
-                            + scoreErrors.getFirst().message()
-                            + (scoreErrors.size() > 1 ? " (and " + (scoreErrors.size() - 1) + " more)" : ""),
-                    "errors", scoreErrors
-            ));
+            throw new BadRequestException("Some records are invalid");
         }
 
-        Semester semester = semesterRepository.findBySemesterID(semesterId).orElse(null);
-        if (semester == null) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE,"Invalid semester Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid term Id"
-            ));
-        }
+        Semester semester = lookUpService.getSemesterDetails(semesterId);
 
         List<GradeSystem> gradeSystem = gradeSystemRepository.findAllByInstitution_InstitutionId(
                 semester.getInstitution().getInstitutionId()
         );
         if (gradeSystem == null || gradeSystem.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE,"No grading criteria saved on system", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No grading criteria saved on system"
-            ));
+            throw new ResourceNotFoundException("No grading criteria or bands saved for institution");
         }
 
-        Subjects subject = subjectsRepository.findBySubjectId(subjectId).orElse(null);
+        Subjects subject = lookUpService.getSubjectDetails(subjectId);
+
         // Another school's subject or term is answered exactly like an unknown one.
-        if (subject == null || !sameSchool(staff, subject.getLevel().getInstitution())) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE,"Invalid subject Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid subject ID"
-            ));
+        if (!sameSchool(caller, subject.getLevel().getInstitution())) {
+            throw new ConflictException("Invalid subject Id");
         }
-        if (!sameSchool(staff, semester.getInstitution())) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE,"Invalid semester Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid term Id"
-            ));
+
+        if (!sameSchool(caller, semester.getInstitution())) {
+            throw new ConflictException("Invalid term Id");
         }
+
         // /api/student admits every staff role, including ACCOUNTANT; only teaching staff and
         // school leadership enter scores.
-        if (!canEnterScores(staff)) {
-            loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE,"Not allowed to enter scores", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                    "message", "You are not allowed to enter scores"
-            ));
+        if (!canEnterScores(caller)) {
+            throw new ForbiddenException("You are not allowed to perform this action");
         }
 
         List<Results> affectedResults = new ArrayList<>();
@@ -222,11 +199,13 @@ public class ScoresService {
         for (Students student : studentsRepository.findByStudentIdIn(requestedIds)) {
             foundById.put(student.getStudentId(), student);
         }
+
         for (String id : requestedIds) {
             Students student = foundById.get(id);
             boolean inClass = student != null
                     && student.getLevel() != null
                     && classId.equals(student.getLevel().getLevelID());
+
             if (!inClass) {
                 skipped.add(Map.of("studentId", id, "reason", "Not a student of this class"));
             } else if (student.getStudentStatus() != StudentStatus.ACTIVE) {
@@ -237,11 +216,8 @@ public class ScoresService {
         }
         if (eligibleStudentsById.isEmpty()) {
             loggingService.logGeneralActivity(LogType.SUBJECT_SCORE, LogAction.CREATE,
-                    "No eligible students for " + subject.getSubjectName(), staffId, LogStatus.FAILED);
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "None of these students can receive scores for this subject",
-                    "skipped", skipped
-            ));
+                    "No eligible students for " + subject.getSubjectName(), caller.getStaffId(), LogStatus.FAILED);
+            throw new BadRequestException("No student was eligible to be scored for this subject");
         }
 
         // Pre-load in batch instead of querying per student inside the loop:
@@ -284,7 +260,7 @@ public class ScoresService {
                 result.setStudent(student);
                 result.setLevel(subject.getLevel());
                 result.setSemester(semester);
-                result.setUpdatedBy(staff);
+                result.setUpdatedBy(caller);
                 result.setCreatedAt(LocalDate.now());
                 result.setTotalScore(0.0);
                 result.setAverageScore(0.0);
@@ -311,19 +287,12 @@ public class ScoresService {
         // so they always include the scores just saved. (They used to be rebuilt by a
         // RabbitMQ consumer that could run before this transaction committed and read the
         // old scores, or miss newly created results entirely.)
-        resultTotalsService.recalculate(affectedResults, subject.getLevel(), semesterId, staff);
+        resultTotalsService.recalculate(affectedResults, subject.getLevel(), semesterId, caller);
 
         loggingService.logGeneralActivity(
                 LogType.SUBJECT_SCORE, LogAction.CREATE,
                 "Saved " + subject.getSubjectName() + " scores for " + subject.getLevel().getLevelName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(Map.of(
-                "message", skipped.isEmpty()
-                        ? "Scores saved"
-                        : "Scores saved; " + skipped.size() + " student(s) skipped",
-                "saved", eligibleStudentsById.size(),
-                "skipped", skipped
-        ));
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
 

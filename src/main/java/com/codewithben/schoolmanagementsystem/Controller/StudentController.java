@@ -83,9 +83,8 @@ public class StudentController {
                                                @PathVariable String semesterId,
                                                @Valid @RequestBody List<StudentsScoresTable> scores) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return scoresService.saveScores(staffId, subjectId, semesterId, scores);
+        scoresService.saveScores(subjectId, semesterId, scores);
+        return ResponseEntity.ok().build();
     }
 
     @PutMapping("/v1/update-student-data")
