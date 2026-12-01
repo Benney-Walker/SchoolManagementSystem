@@ -1,9 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
-import com.codewithben.schoolmanagementsystem.Constants.LogAction;
-import com.codewithben.schoolmanagementsystem.Constants.LogStatus;
-import com.codewithben.schoolmanagementsystem.Constants.LogType;
-import com.codewithben.schoolmanagementsystem.Constants.StudentStatus;
+import com.codewithben.schoolmanagementsystem.Constants.*;
 import com.codewithben.schoolmanagementsystem.DTO.Class.LevelCaching;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.AddNewSemester;
 import com.codewithben.schoolmanagementsystem.DTO.Semester.SemesterCaching;
@@ -14,6 +11,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Subject.SubjectsHolder;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
+import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
@@ -40,11 +38,7 @@ public class ClassService {
 
     private final LevelRepository levelRepository;
 
-    private final InstitutiionRepository institutiionRepository;
-
     private final SemesterRepository semesterRepository;
-
-    private final AttendanceRecordsRepository attendanceRecordsRepository;
 
     private final LoggingService loggingService;
 
@@ -87,10 +81,7 @@ public class ClassService {
             );
         }
 
-        loggingService.logGeneralActivity(LogType.CLASS, LogAction.CREATE, "Class already exists in system", staffId, LogStatus.FAILED);
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                "message", "Class already exists in system"
-        ));
+        throw new ConflictException("Class or Grade already exist");
     }
 
     public ResponseEntity<?> loadClassesForCache(String staffId) {
@@ -175,7 +166,7 @@ public class ClassService {
 
         semester = new Semester();
         semester.setSemesterName(request.getSemesterName());
-        semester.setSemesterID(idService.generateEntityId("SEMESTER"));
+        semester.setSemesterID(idService.generateEntityId(CodeNames.SEMESTER));
         semester.setSemesterStartDate(startDate);
         semester.setSemesterEndDate(endDate);
         semester.setAcademicYear(request.getAcademicYear());
@@ -205,7 +196,7 @@ public class ClassService {
             ));
         }
 
-        int classSize = utilityClass.getActiveStudents(levels.getFirst().getStudents()).size();
+        int classSize = UtilityClass.getActiveStudents(levels.getFirst().getStudents()).size();
 
         GradeInformation gradesInformation = GradeInformation.builder()
                 .className(levels.getFirst().getLevelName())
