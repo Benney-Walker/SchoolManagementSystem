@@ -13,15 +13,13 @@ import com.codewithben.schoolmanagementsystem.DTO.Semester.TermContext;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
-import com.codewithben.schoolmanagementsystem.Utility.PdfResponses;
 import com.codewithben.schoolmanagementsystem.Utility.ReportUtil;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.InternalServerError;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -42,8 +40,6 @@ public class ReportService {
 
     private final PdfGenerationService pdfGenerationService;
 
-    private final ResultAccessService resultAccess;
-
     private final AuthenticatedStaffProvider staffProvider;
 
     private final LookUpService lookUpService;
@@ -54,16 +50,16 @@ public class ReportService {
 
         Staffs caller = staffProvider.getStaff();
 
-        Semester semester = lookUpService.getSemesterDetails(semesterId);
-
         Results studentResult = lookUpService.getResultDetails(studentId, semesterId);
 
-        // One set of rules for preview, PDF and class report cards (ReportCardService):
-        // conduct recorded, every subject scored, third-term promotion done.
-        TermContext termContext = UtilityClass.getTermContext(semester);
+        if (!caller.getInstitution().equals(studentResult.getStudent().getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this action");
+        }
+
+        TermContext termContext = UtilityClass.getTermContext(studentResult.getSemester());
 
         ReportOutcome outcome = ReportUtil.assemble(
-                studentResult, semester, termContext,
+                studentResult, studentResult.getSemester(), termContext,
                 attendanceService.getStudentPresentAttendanceCount(studentResult.getStudent().getStudentId(), semesterId)
         );
         if (outcome.getStudentResult() == null) {
@@ -92,6 +88,10 @@ public class ReportService {
         Staffs caller = staffProvider.getStaff();
 
         Level level = lookUpService.getLevelDetails(levelId);
+
+        if (!caller.getInstitution().equals(level.getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this action");
+        }
 
         Semester semester = lookUpService.getSemesterDetails(semesterId);
 
@@ -152,6 +152,10 @@ public class ReportService {
 
         Level level = lookUpService.getLevelDetails(levelId);
 
+        if (!caller.getInstitution().equals(level.getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this action");
+        }
+
         Semester semester = lookUpService.getSemesterDetails(semesterId);
 
         Subjects subject = lookUpService.getSubjectDetails(subjectId);
@@ -194,14 +198,14 @@ public class ReportService {
 
         Staffs caller = staffProvider.getStaff();
 
-        Level level = lookUpService.getLevelDetails(levelId);
-
-        Semester semester = lookUpService.getSemesterDetails(semesterId);
-
         List<Results> resultsList = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterID(levelId, semesterId);
         if (resultsList == null || resultsList.isEmpty()) {
             throw new ResourceNotFoundException("No records found");
+        }
+
+        if (!caller.getInstitution().equals(resultsList.getFirst().getStudent().getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this action");
         }
 
         MasterScoreSheet masterScoreSheet = resultsService.generateMasterSheetRecord(resultsList);
