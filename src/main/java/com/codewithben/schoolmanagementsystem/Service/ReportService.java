@@ -81,11 +81,10 @@ public class ReportService {
                             studentResult.getStudent().getLastName(),
                     caller.getStaffId(), LogStatus.SUCCESS
             );
-            return PdfResponses.pdf(studentReport,
-                    studentResult.getStudent().getFirstName(), studentResult.getStudent().getLastName(),
-                    semester.getSemesterName(), semester.getAcademicYear(), "report card");
+            return studentReport;
         } catch (Exception e) {
-            return pdfFailed("report card for student " + studentId, staffId, e);
+            log.error("Could not generate report {}", e.getMessage());
+            throw new InternalServerError("Internal Server Error. Contact Developer!");
         }
     }
 

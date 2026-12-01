@@ -6,6 +6,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
 import com.codewithben.schoolmanagementsystem.DTO.Students.UpdateStudentPersonalData;
 import com.codewithben.schoolmanagementsystem.Service.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
+import com.codewithben.schoolmanagementsystem.Utility.PdfResponses;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.MediaType;
@@ -164,8 +165,6 @@ public class StudentController {
     public ResponseEntity<?> generateStudentReport(@RequestParam String studentId,
                                                    @RequestParam String semesterId) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return reportService.generateStudentReport(studentId, semesterId, staffId);
+        return PdfResponses.pdf(reportService.generateStudentReport(studentId, semesterId));
     }
 }
