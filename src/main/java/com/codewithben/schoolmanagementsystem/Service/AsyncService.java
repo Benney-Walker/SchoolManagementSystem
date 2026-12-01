@@ -1,7 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
 import com.codewithben.schoolmanagementsystem.Constants.AttendanceStatus;
-import com.codewithben.schoolmanagementsystem.DTO.Broadcast.Agoo.AgooSmsResponse;
 import com.codewithben.schoolmanagementsystem.DTO.Broadcast.SmsResponse;
 import com.codewithben.schoolmanagementsystem.DTO.RabbitMQ.Attendance.DailyAttendance;
 import com.codewithben.schoolmanagementsystem.DTO.RabbitMQ.Fees.FeeCreation;
@@ -23,7 +22,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 
 @Slf4j
@@ -32,8 +30,6 @@ import java.util.List;
 public class AsyncService {
 
     private final FeesRepository feesRepository;
-
-    private final UtilityClass utilityClass;
 
     private final StudentFeeRecordRepository studentFeeRecordRepository;
 
@@ -47,8 +43,6 @@ public class AsyncService {
 
     private final StaffsRepository staffsRepository;
 
-    private final SubjectScoreRepository subjectScoreRepository;
-
     private final AttendanceRecordsRepository attendanceRecordsRepository;
 
     private final SemesterRepository semesterRepository;
@@ -58,6 +52,8 @@ public class AsyncService {
     private final SmsInterface smsInterface;
 
     private final ResultTotalsService resultTotalsService;
+
+    private final AttendanceService attendanceService;
 
     @Value("${attendance.default.message}")
     private String attendanceMessageHeader;
@@ -74,8 +70,8 @@ public class AsyncService {
 
         for (Fees fees : feesList) {
 
-            List<Students> studentsList = utilityClass.getActiveStudents(fees.getLevel().getStudents());
-            if (studentsList == null || studentsList.isEmpty()) {
+            List<Students> studentsList = UtilityClass.getActiveStudents(fees.getLevel().getStudents());
+            if (studentsList.isEmpty()) {
                 log.error("ASYNC: Could not create results, no students found");
                 continue;
             }
@@ -123,8 +119,8 @@ public class AsyncService {
             return;
         }
 
-        List<Students> studentsList = utilityClass.getActiveStudents(fees.getLevel().getStudents());
-        if (studentsList == null || studentsList.isEmpty()) {
+        List<Students> studentsList = UtilityClass.getActiveStudents(fees.getLevel().getStudents());
+        if (studentsList.isEmpty()) {
             log.error("ASYNC: Class {} has no students", fees.getLevel().getLevelName());
             return;
         }
@@ -168,7 +164,7 @@ public class AsyncService {
             return;
         }
 
-        Semester currentSemester = utilityClass.getCurrentSemester(student.getInstitution());
+        Semester currentSemester = attendanceService.getCurrentSemester(student.getInstitution());
         if (currentSemester == null) {
             log.error("Could not create student fee. Current term not added");
             return;
