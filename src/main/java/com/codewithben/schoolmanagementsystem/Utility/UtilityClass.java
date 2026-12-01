@@ -16,7 +16,6 @@ public final class UtilityClass {
     // Grade bands cached per institution. Each school configures its own grading
     // system, so the cache must be keyed by institutionId; a single shared entry
     // would serve one school's bands to every other school.
-    private final Map<String, List<GradeSystem>> gradeCache = new ConcurrentHashMap<>();
 
     //Id generation method
     public static IdParameters getIdPrefix(CodeNames codeNames) {
@@ -72,25 +71,6 @@ public final class UtilityClass {
         return parameters;
     }
 
-    //Load (Cached) list ordered by LowerRange, per institution
-    private List<GradeSystem> getOrderedCacheList(String institutionId) {
-        if (institutionId == null) {
-            return List.of();
-        }
-        return gradeCache.computeIfAbsent(institutionId, id ->
-                gradeSystemRepository.findAllByInstitution_InstitutionId(id).stream()
-                        .sorted(Comparator.comparing(GradeSystem::getLowerRange))
-                        .toList());
-    }
-
-    // Drop an institution's cached grade bands so the next lookup reloads them.
-    // Call after any create/update/delete of that institution's grading criteria.
-    public void evictGradeCache(String institutionId) {
-        if (institutionId != null) {
-            gradeCache.remove(institutionId);
-        }
-    }
-
     /*
      * Grade band for a total (H1): the band with the highest lower limit at or below the total
      * (GradeBands.bandFor). It used to need lower <= total <= upper, so a total of 79.5 between
@@ -98,37 +78,19 @@ public final class UtilityClass {
      * directly; they used to be joined with "_" and split again, which broke for any
      * description containing "_".
      */
-    public GradeSystem gradeBandFor(Double totalScore, String institutionId) {
-        return GradeBands.bandFor(totalScore, getOrderedCacheList(institutionId));
+    public static GradeSystem gradeBandFor(Double totalScore, List<GradeSystem> bands) {
+        return GradeBands.bandFor(totalScore, bands);
     }
 
     //Extract grade (null when no band fits)
-    public String extractGrade(Double totalScore, String institutionId) {
-        GradeSystem band = gradeBandFor(totalScore, institutionId);
+    public static String extractGrade(Double totalScore, List<GradeSystem> bands) {
+        GradeSystem band = gradeBandFor(totalScore, bands);
         return band == null ? null : band.getGrade();
     }
 
-    //Method for finding the current semester
-    public Semester getCurrentSemester(Institution institution) {
-        LocalDate currentDate = LocalDate.now();
-
-        List<Semester> semesters = institution.getSemester();
-        if (semesters == null || semesters.isEmpty())
-            return null;
-
-        for (Semester semester : semesters) {
-            LocalDate startDate = semester.getSemesterStartDate();
-            LocalDate endDate = semester.getSemesterEndDate();
-            LocalDate gradePeriod = endDate.plusDays(7);
-
-            // Check if current date is within semester range (inclusive)
-            if (currentDate.isEqual(startDate) || currentDate.isAfter(startDate)) {
-                if (currentDate.isEqual(endDate) || currentDate.isBefore(gradePeriod)) {
-                    return semester;
-                }
-            }
-        }
-        return null;
+    public static String extractDescription(Double totalScore, List<GradeSystem> bands) {
+        GradeSystem band = gradeBandFor(totalScore, bands);
+        return band == null ? null : band.getGradeDescription();
     }
 
     public boolean isWeekend(LocalDate date) {
@@ -150,7 +112,7 @@ public final class UtilityClass {
         return isWeekend(selectedDate);
     }
 
-    public List<Students> getActiveStudents(List<Students> students) {
+    public static List<Students> getActiveStudents(List<Students> students) {
         List<Students> studentsListForReport = new ArrayList<>();
         for (Students student: students) {
             if (student.getStudentStatus() == StudentStatus.ACTIVE) {
@@ -261,7 +223,7 @@ public final class UtilityClass {
             currentResult.setPosition(ordinal(currentRank));
         }
 
-        resultsRepository.saveAll(resultsList);
+        //resultsRepository.saveAll(resultsList);
     }
 
     private String ordinal(int number) {
