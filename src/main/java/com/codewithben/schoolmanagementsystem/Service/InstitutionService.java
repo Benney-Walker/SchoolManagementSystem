@@ -118,7 +118,7 @@ public class InstitutionService {
         Staffs caller = staffProvider.getStaff();
         GradeSystem criteria = lookUpService.getGradeDetails(request.getId());
 
-        if (caller.getInstitution().getInstitutionId().equals(criteria.getInstitution().getInstitutionId())) {
+        if (!caller.getInstitution().getInstitutionId().equals(criteria.getInstitution().getInstitutionId())) {
             throw new ResourceNotFoundException("Grading criteria not found");
         }
 
