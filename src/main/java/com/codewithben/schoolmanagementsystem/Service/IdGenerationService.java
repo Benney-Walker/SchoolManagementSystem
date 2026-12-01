@@ -1,5 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
+import com.codewithben.schoolmanagementsystem.Constants.CodeNames;
 import com.codewithben.schoolmanagementsystem.DTO.IDs.IdParameters;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +12,7 @@ public class IdGenerationService {
 
     private final LookUpService lookUpService;
 
-    public String generateEntityId(String entityName) {
+    public String generateEntityId(CodeNames entityName) {
 
         IdParameters parameters = UtilityClass.getIdPrefix(entityName);
 
