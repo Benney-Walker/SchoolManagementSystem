@@ -19,7 +19,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -37,19 +36,13 @@ public class AttendanceService {
 
     private final AttendanceRecordsRepository attendanceRecordsRepository;
 
-    private final UtilityClass utilityClass;
-
     private final LoggingService loggingService;
 
     private final StudentsRepository studentsRepository;
 
     private final AttendanceDateRepository attendanceDateRepository;
 
-    private final LevelRepository levelRepository;
-
     private final StaffsRepository staffsRepository;
-
-    private final SemesterRepository semesterRepository;
 
     private final RabbitMQProducer rabbitMQProducer;
 
@@ -66,7 +59,7 @@ public class AttendanceService {
         if (foundLevel.failed()) return foundLevel.error();
         Level level = foundLevel.value();
 
-        Semester semester = utilityClass.getCurrentSemester(level.getInstitution());
+        Semester semester = getCurrentSemester(level.getInstitution());
         if (semester == null) {
             loggingService.logGeneralActivity(
                     LogType.ATTENDANCE,
@@ -78,7 +71,7 @@ public class AttendanceService {
             ));
         }
 
-        if (utilityClass.isNotSchoolday(semester, selectedDate)) {
+        if (UtilityClass.isNotSchoolday(semester, selectedDate)) {
             loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Selected date is a holiday", staffId, LogStatus.FAILED);
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                     "message", "Attendance cannot be marked today"
@@ -92,8 +85,8 @@ public class AttendanceService {
                         levelId, semester.getSemesterID(), selectedDate
                 ).orElse(null);
         if (markedDate == null) {
-            List<Students> activeStudents = utilityClass.getActiveStudents(level.getStudents());
-            if (activeStudents == null || activeStudents.isEmpty()) {
+            List<Students> activeStudents = UtilityClass.getActiveStudents(level.getStudents());
+            if (activeStudents.isEmpty()) {
                 loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Class has no students yet", staffId, LogStatus.FAILED);
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                         "message", "Class has no students yet"
@@ -137,7 +130,7 @@ public class AttendanceService {
         if (foundLevel.failed()) return foundLevel.error();
         Level level = foundLevel.value();
 
-        Semester semester = utilityClass.getCurrentSemester(staff.getInstitution());
+        Semester semester = getCurrentSemester(staff.getInstitution());
         if (semester == null) {
             loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.CREATE, "Current term not added to system", staffId, LogStatus.FAILED);
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
@@ -148,7 +141,7 @@ public class AttendanceService {
         //Check if date is accepted for attendance
         LocalDate selectedDate = LocalDate.parse(date, DateTimeFormatter.ISO_DATE);
 
-        if (utilityClass.isNotSchoolday(semester, selectedDate)) {
+        if (UtilityClass.isNotSchoolday(semester, selectedDate)) {
             loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Selected date is a holiday", staffId, LogStatus.FAILED);
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                     "message", "Attendance cannot be marked today"
@@ -320,7 +313,7 @@ public class AttendanceService {
         List<LocalDate> schoolDays = new ArrayList<>();
         for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
 
-            if (!utilityClass.isWeekend(date) && !utilityClass.isNotSchoolday(semester, date)) {
+            if (!UtilityClass.isWeekend(date) && !UtilityClass.isNotSchoolday(semester, date)) {
                 schoolDays.add(date);
             }
         }
@@ -457,6 +450,29 @@ public class AttendanceService {
             }
         }
         log.warn("Attendance row with unknown status '{}' skipped", status);
+        return null;
+    }
+
+    //Method for finding the current semester
+    public Semester getCurrentSemester(Institution institution) {
+        LocalDate currentDate = LocalDate.now();
+
+        List<Semester> semesters = institution.getSemester();
+        if (semesters == null || semesters.isEmpty())
+            return null;
+
+        for (Semester semester : semesters) {
+            LocalDate startDate = semester.getSemesterStartDate();
+            LocalDate endDate = semester.getSemesterEndDate();
+            LocalDate gradePeriod = endDate.plusDays(7);
+
+            // Check if current date is within semester range (inclusive)
+            if (currentDate.isEqual(startDate) || currentDate.isAfter(startDate)) {
+                if (currentDate.isEqual(endDate) || currentDate.isBefore(gradePeriod)) {
+                    return semester;
+                }
+            }
+        }
         return null;
     }
 }
