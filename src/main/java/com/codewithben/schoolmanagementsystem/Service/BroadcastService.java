@@ -39,8 +39,6 @@ public class BroadcastService {
 
     private final SmsInterface smsInterface;
 
-    private final UtilityClass utilityClass;
-
     private final LevelRepository levelRepository;
 
     public ResponseEntity<?> broadcastCustomBulkSms(SmsRequest smsRequest, String staffId) {
@@ -184,6 +182,6 @@ public class BroadcastService {
             return new ArrayList<>();
         }
 
-        return utilityClass.getActiveStudents(studentsList);
+        return UtilityClass.getActiveStudents(studentsList);
     }
 }
