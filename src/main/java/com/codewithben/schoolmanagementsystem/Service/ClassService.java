@@ -53,32 +53,31 @@ public class ClassService {
 
         Staffs staff = lookUpService.getStaffDetails(selectedStaff);
 
-        if (staff.getInstitution() != caller.getInstitution()) {
-            throw new ForbiddenException("You are allowed add class for different school");
+        if (!SchoolScopeService.sameSchool(caller, staff.getInstitution())) {
+            throw new ForbiddenException("You are not allowed to add a class for another school's staff");
         }
 
-        Level level = levelRepository
+        boolean exists = levelRepository
                 .findByLevelNameAndInstitution_InstitutionId(
                         className, caller.getInstitution().getInstitutionId())
-                .orElse(null);
-
-        if (level == null) {
-            level = new Level();
-            level.setLevelName(className);
-            level.setLevelID(("LEVEL"));
-            level.setInstitution(caller.getInstitution());
-            level.setStaff(staff);
-
-            levelRepository.saveAndFlush(level);
-
-            loggingService.logGeneralActivity(
-                    LogType.CLASS, LogAction.CREATE,
-                    "Successfully added new class",
-                    caller.getStaffId(), LogStatus.SUCCESS
-            );
+                .isPresent();
+        if (exists) {
+            throw new ConflictException("Class or Grade already exist");
         }
 
-        throw new ConflictException("Class or Grade already exist");
+        Level level = new Level();
+        level.setLevelName(className);
+        level.setLevelID(idService.generateEntityId(CodeNames.LEVEL));
+        level.setInstitution(caller.getInstitution());
+        level.setStaff(staff);
+
+        levelRepository.saveAndFlush(level);
+
+        loggingService.logGeneralActivity(
+                LogType.CLASS, LogAction.CREATE,
+                "Successfully added new class",
+                caller.getStaffId(), LogStatus.SUCCESS
+        );
     }
 
     public List<LevelCaching> loadClassesForCache() {
