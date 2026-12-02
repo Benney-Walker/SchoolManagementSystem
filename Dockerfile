@@ -11,7 +11,11 @@ COPY src ./src
 
 # Install Maven and build the JAR, skipping tests
 RUN apt-get update && apt-get install -y maven
-RUN mvn clean package -DskipTests
+# -B (batch) and -ntp (no transfer progress) keep the log short, so a build
+# error isn't cut off by thousands of download-progress lines.
+# -DskipTests skips running tests but still compiles them: a test that
+# doesn't compile fails the build.
+RUN mvn -B -ntp clean package -DskipTests
 
 
 # ---- STAGE 2: Run the app ----
