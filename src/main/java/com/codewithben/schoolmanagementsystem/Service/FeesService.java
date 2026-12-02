@@ -228,54 +228,35 @@ public class FeesService {
      * record's amountPaid and balance are recomputed from the payments that remain.
      */
     @Transactional
-    public ResponseEntity<?> deletePaymentRecord(String transactionId, String reason, String staffId) {
+    public void deletePaymentRecord(String transactionId, String reason) {
 
-        Staffs staff = staffId == null ? null : staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null || staff.getInstitution() == null) {
-            return sessionExpired();
-        }
+        Staffs caller = staffProvider.getStaff();
 
-        boolean accountant = staff.getRoles() != null && staff.getRoles().stream()
+        boolean accountant = caller.getRoles() != null && caller.getRoles().stream()
                 .anyMatch(role -> role != null && role.getStaffRole() == StaffRoles.ACCOUNTANT);
         if (!accountant) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.DELETE,
-                    "Payment delete refused: caller is not the accountant", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                    "message", "Only the accountant can delete a payment record"
-            ));
-        }
-
-        String reasonProblem = PaymentRules.deletionReasonProblem(reason);
-        if (reasonProblem != null) {
-            return ResponseEntity.badRequest().body(Map.of("message", reasonProblem));
+            throw new ForbiddenException("Only the accountant can delete a payment record");
         }
 
         PaymentRecords paymentRecord = transactionId == null ? null : paymentRecordsRepository
                 .findByRecordsIdAndInstitution_InstitutionIdAndDeletedAtIsNull(
-                        transactionId, staff.getInstitution().getInstitutionId())
+                        transactionId, caller.getInstitution().getInstitutionId())
                 .orElse(null);
         if (paymentRecord == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.DELETE, "Invalid payment record Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid payment record Id"
-            ));
+            throw new ResourceNotFoundException("Payment record not found");
         }
 
         // A past term's balance was carried into the next term as its opening balance, so
         // changing it now wouldn't flow forward.
         StudentFeeRecord studentFeeRecord = paymentRecord.getFeeRecord();
-        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
+        Semester currentSemester = attendanceService.getCurrentSemester(caller.getInstitution());
         if (currentSemester == null || studentFeeRecord.getSemester() == null
                 || !currentSemester.getSemesterID().equals(studentFeeRecord.getSemester().getSemesterID())) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.DELETE,
-                    "Payment " + paymentRecord.getRecordsId() + " is not in the current term", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Only payments of the current term can be deleted"
-            ));
+            throw new ForbiddenException("Only payments of the current term can be deleted");
         }
 
         paymentRecord.setDeletedAt(LocalDateTime.now());
-        paymentRecord.setDeletedBy(staffId);
+        paymentRecord.setDeletedBy(caller.getStaffId());
         paymentRecord.setDeletionReason(reason.strip());
         paymentRecordsRepository.save(paymentRecord);
 
@@ -291,19 +272,7 @@ public class FeesService {
                 "Deleted payment " + paymentRecord.getRecordsId() + " of GHS " + paymentRecord.getAmountPaid()
                         + " for " + student.getFirstName() + " " + student.getLastName()
                         + ". Reason: " + reason.strip(),
-                staffId, LogStatus.SUCCESS);
-
-        return ResponseEntity.ok(Map.of(
-                "message", "Payment deleted",
-                "amountPaid", newTotalPaid,
-                "balance", newBalance
-        ));
-    }
-
-    private ResponseEntity<?> sessionExpired() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                "message", "Session expired. Login again"
-        ));
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     public ResponseEntity<?> loadClassFeesSummary(String staffId) {

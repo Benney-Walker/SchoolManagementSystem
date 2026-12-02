@@ -64,9 +64,8 @@ public class FinanceController {
     public ResponseEntity<?> deletePaymentRecord(@PathVariable String transactionId,
                                                  @RequestParam(required = false) String reason) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.deletePaymentRecord(transactionId, reason, staffId);
+        feesService.deletePaymentRecord(transactionId, reason);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/search-fees-report")
