@@ -11,11 +11,13 @@ import com.codewithben.schoolmanagementsystem.DTO.SpecialPayments.UpdateSpecialP
 import com.codewithben.schoolmanagementsystem.Service.ExpensesService;
 import com.codewithben.schoolmanagementsystem.Service.FeesService;
 import com.codewithben.schoolmanagementsystem.Service.SpecialPaymentService;
-import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
+import com.codewithben.schoolmanagementsystem.Utility.PdfResponses;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @AllArgsConstructor
 @RestController
@@ -23,8 +25,6 @@ import org.springframework.web.bind.annotation.*;
 public class FinanceController {
 
     private final FeesService feesService;
-
-    private final AuthenticatedStaffProvider authenticatedStaffProvider;
 
     private final ExpensesService expensesService;
 
@@ -73,133 +73,105 @@ public class FinanceController {
                                                      @RequestParam String semesterId,
                                                      @RequestParam String gradeId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.findStudentPaymentRecords(studentId, semesterId, gradeId, staffId);
+        return ResponseEntity.ok(feesService.findStudentPaymentRecords(studentId, semesterId, gradeId));
     }
 
     @GetMapping("/v1/fetch-grade-fees-report/{levelId}/{semesterId}")
     public ResponseEntity<?> fetchGradesFeesReport(@PathVariable String levelId,
                                                    @PathVariable String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.fetchGradeFeesReport(levelId, semesterId, staffId);
+        return ResponseEntity.ok(feesService.fetchGradeFeesReport(levelId, semesterId));
     }
 
     @GetMapping("/v1/class-summary-fees")
     public ResponseEntity<?> getClassSummaryFees() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.loadClassFeesSummary(staffId);
+        return ResponseEntity.ok(feesService.loadClassFeesSummary());
     }
 
     @GetMapping("/v1/total-fees")
     public ResponseEntity<?> totalSemesterFees() {
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.getTotalSemesterFees(staffId);
+        return ResponseEntity.ok(feesService.getTotalSemesterFees());
     }
 
     @GetMapping("/v1/fees-paid")
     public ResponseEntity<?> totalAmountPaid() {
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.getTotalFeesPaid(staffId);
+        return ResponseEntity.ok(feesService.getTotalFeesPaid());
     }
 
     @GetMapping("/v1/fetch-fees-details/{semesterId}")
     public ResponseEntity<?> fetchFeesDetails(@PathVariable String semesterId) {
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.fetchFeesDetails(semesterId, staffId);
+        return ResponseEntity.ok(feesService.fetchFeesDetails(semesterId));
     }
 
     @PutMapping("/v2/update-semester-fees")
     public ResponseEntity<?> updateFeesAmount(@Valid @RequestBody FetchFeesDetails fetchFeesDetails) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.updateSemesterFees(fetchFeesDetails, staffId);
+        feesService.updateSemesterFees(fetchFeesDetails);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/recent-fees-transactions")
     public ResponseEntity<?> getRecentPayment() {
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.getRecentPayments(staffId);
+        return ResponseEntity.ok(feesService.getRecentPayments());
     }
 
     @PostMapping("/v1/add-new-expenses")
     public ResponseEntity<?> addNewExpenses(@Valid @RequestBody NewExpenses newExpenses) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return expensesService.addNewExpenses(newExpenses, staffId);
+        expensesService.addNewExpenses(newExpenses);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/read-expenses-records/{semesterId}")
     public ResponseEntity<?> readExpensesRecords(@PathVariable String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return expensesService.readExpenses(semesterId, staffId);
+        return ResponseEntity.ok(expensesService.readExpenses(semesterId));
     }
 
     @GetMapping("/v1/total-expenses")
     public ResponseEntity<?> totalSemesterExpenses() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return expensesService.totalSemesterExpenses(staffId);
+        return ResponseEntity.ok(expensesService.totalSemesterExpenses());
     }
 
     @PutMapping("/v1/update-expense-record")
     public ResponseEntity<?> updateExpensesRecord(@Valid @RequestBody UpdateExpensesRecord updateExpensesRecord) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return expensesService.updateExpenseRecord(updateExpensesRecord, staffId);
+        expensesService.updateExpenseRecord(updateExpensesRecord);
+        return ResponseEntity.ok().build();
     }
 
     @PostMapping("/v1/add-special-fee")
     public ResponseEntity<?> addSpecialPayment(@Valid @RequestBody NewSpecialPayment newSpecialPayment) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return specialPaymentService.addSpecialPayment(newSpecialPayment, staffId);
+        return ResponseEntity.ok(Map.of("message", specialPaymentService.addSpecialPayment(newSpecialPayment)));
     }
 
     @GetMapping("/v1/load-special-fees/{paymentType}")
     public ResponseEntity<?> loadSpecialPayments(@PathVariable String paymentType) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return specialPaymentService.loadSpecialPayments(paymentType, staffId);
+        return ResponseEntity.ok(specialPaymentService.loadSpecialPayments(paymentType));
     }
 
     @PutMapping("/v1/update-special-fee")
     public ResponseEntity<?> updateSpecialPayment(@Valid @RequestBody UpdateSpecialPayment updateSpecialPayment) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return specialPaymentService.updateSpecialPayment(updateSpecialPayment, staffId);
+        specialPaymentService.updateSpecialPayment(updateSpecialPayment);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/generate-expenses-report/{semesterId}")
     public ResponseEntity<?> generateExpensesReport(@PathVariable String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return expensesService.generateExpensesReport(semesterId, staffId);
+        // R5: the file name has no term name any more (the service returns only the bytes).
+        return PdfResponses.pdf(expensesService.generateExpensesReport(semesterId), "expenses", semesterId);
     }
 
     @DeleteMapping("/v1/delete-expenses/{expensesId}")
     public ResponseEntity<?> deleteExpensesRecord(@PathVariable String expensesId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return expensesService.deleteExpenses(expensesId, staffId);
+        expensesService.deleteExpenses(expensesId);
+        return ResponseEntity.ok().build();
     }
 }

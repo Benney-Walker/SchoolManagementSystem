@@ -11,20 +11,18 @@ import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.PaymentRules;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -43,8 +41,6 @@ public class FeesService {
 
     private final LevelRepository levelRepository;
 
-    private final StaffsRepository staffsRepository;
-
     private final LoggingService loggingService;
 
     private final RabbitMQProducer rabbitMQProducer;
@@ -59,34 +55,19 @@ public class FeesService {
 
 
     // Displays student Fees
-    public ResponseEntity<?> findStudentPaymentRecords(String studentId, String semesterId, String levelId, String staffId) {
+    public StudentFeesPaymentDisplay findStudentPaymentRecords(String studentId, String semesterId, String levelId) {
 
-        Students student = studentsRepository.findByStudentId(studentId).orElse(null);
-        if (student == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Invalid student Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid student Id"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
 
-        Fees fees = feesRepository.findBySemester_SemesterIDAndLevel_LevelID(
-                semesterId, levelId
-        ).orElse(null);
-        if (fees == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Semester Fees not added", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Semester Fees not added"
-            ));
-        }
+        Students student = studentsRepository.findByStudentId(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid student Id"));
+
+        Fees fees = feesRepository.findBySemester_SemesterIDAndLevel_LevelID(semesterId, levelId)
+                .orElseThrow(() -> new ResourceNotFoundException("Semester Fees not added"));
 
         StudentFeeRecord studentFeeRecord = studentFeeRecordRepository
-                .findByStudent_StudentIdAndFees_FeesId(studentId, fees.getFeesId()).orElse(null);
-        if (studentFeeRecord == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "No records found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records found"
-            ));
-        }
+                .findByStudent_StudentIdAndFees_FeesId(studentId, fees.getFeesId())
+                .orElseThrow(() -> new ResourceNotFoundException("No records found"));
 
 
         //ArrayList to Store Fees Report
@@ -118,8 +99,8 @@ public class FeesService {
         loggingService.logGeneralActivity(
                 LogType.FEES, LogAction.READ,
                 "Fetched payments records for " + student.getFirstName() + " " + student.getLastName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(new StudentFeesPaymentDisplay(
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return new StudentFeesPaymentDisplay(
                 studentIdLoadInfo,
                 studentFullName,
                 semesterName,
@@ -128,8 +109,7 @@ public class FeesService {
                 totalFeesPaid,
                 feesBalance,
                 paymentHistoryList
-        ));
-
+        );
     }
 
     //Fetches individual payment records according to grade and semester
@@ -275,32 +255,18 @@ public class FeesService {
                 caller.getStaffId(), LogStatus.SUCCESS);
     }
 
-    public ResponseEntity<?> loadClassFeesSummary(String staffId) {
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid staff Id"
-            ));
-        }
+    public List<ClassFeesSummary> loadClassFeesSummary() {
+
+        Staffs staff = staffProvider.getStaff();
 
         //Retrieve all classes
         List<Level> levels = staff.getInstitution().getLevel();
         if (levels == null || levels.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Institution has no class yet", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Institution has no class yet"
-            ));
+            throw new ResourceNotFoundException("Institution has no class yet");
         }
 
         //Figures are for the current term, looked up once for every class
-        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
-        if (currentSemester == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Current semester not added to system", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Current semester not added to system"
-            ));
-        }
+        Semester currentSemester = currentSemesterOf(staff);
 
         List<ClassFeesSummary> classFeesSummaryList = new ArrayList<>();
         for (Level level : levels) {
@@ -321,28 +287,20 @@ public class FeesService {
             classFeesSummaryList.add(classFeesSummary);
         }
 
-        loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Fetched class level fees summary for the school", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(classFeesSummaryList);
+        loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Fetched class level fees summary for the school", staff.getStaffId(), LogStatus.SUCCESS);
+        return classFeesSummaryList;
     }
 
-    public ResponseEntity<?> fetchGradeFeesReport(String levelId, String semesterId, String staffId) {
+    public List<GradeFeesReport> fetchGradeFeesReport(String levelId, String semesterId) {
 
-        Fees fee = feesRepository.findBySemester_SemesterIDAndLevel_LevelID(
-                semesterId, levelId
-        ).orElse(null);
-        if (fee == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Term fees not added", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Term fees not added"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
+
+        Fees fee = feesRepository.findBySemester_SemesterIDAndLevel_LevelID(semesterId, levelId)
+                .orElseThrow(() -> new ResourceNotFoundException("Term fees not added"));
 
         List<StudentFeeRecord> records = fee.getFeesRecords();
         if (records == null || records.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "No records found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records found"
-            ));
+            throw new ResourceNotFoundException("No records found");
         }
 
         List<GradeFeesReport> gradeFeesReportList = new ArrayList<>();
@@ -363,8 +321,8 @@ public class FeesService {
         loggingService.logGeneralActivity(
                 LogType.FEES, LogAction.READ,
                 "Fetched fees report for " + fee.getLevel().getLevelName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(gradeFeesReportList);
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return gradeFeesReportList;
     }
 
     /*
@@ -471,14 +429,13 @@ public class FeesService {
         }
     }
 
-    public ResponseEntity<?> fetchFeesDetails(String semesterId, String staffId) {
+    public List<FetchFeesDetails> fetchFeesDetails(String semesterId) {
+
+        Staffs caller = staffProvider.getStaff();
 
         List<Fees> fees = feesRepository.findBySemester_SemesterID(semesterId);
         if (fees == null || fees.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Term fee not added", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Term fees not added"
-            ));
+            throw new ResourceNotFoundException("Term fees not added");
         }
 
         List<FetchFeesDetails> records = new ArrayList<>();
@@ -495,31 +452,19 @@ public class FeesService {
         loggingService.logGeneralActivity(
                 LogType.FEES, LogAction.READ,
                 "Fetched term fees",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(records);
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return records;
     }
 
-    public ResponseEntity<?> updateSemesterFees(FetchFeesDetails update, String staffId) {
+    public void updateSemesterFees(FetchFeesDetails update) {
 
-        Fees fees = feesRepository.findByFeesId(update.getFeesId()).orElse(null);
-        if (fees == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.UPDATE, "Invalid fee Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid fee Id"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
+
+        Fees fees = feesRepository.findByFeesId(update.getFeesId())
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid fee Id"));
 
         if (fees.isLocked()) {
-            loggingService.logGeneralActivity(
-                    LogType.FEES,
-                    LogAction.UPDATE,
-                    "Fee update is not allowed at this period",
-                    staffId,
-                    LogStatus.FAILED
-            );
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Fee update is not allowed at this period"
-            ));
+            throw new ConflictException("Fee update is not allowed at this period");
         }
 
         fees.setAmountToBePayed(update.getAmount());
@@ -531,8 +476,7 @@ public class FeesService {
         loggingService.logGeneralActivity(
                 LogType.FEES, LogAction.UPDATE,
                 "Updated fee details for " + fees.getLevel().getLevelName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     @Transactional
@@ -627,31 +571,16 @@ public class FeesService {
                 .sum();
     }
 
-    public ResponseEntity<?> getTotalSemesterFees(String staffId) {
+    public double getTotalSemesterFees() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid staff Id"
-            ));
-        }
+        Staffs staff = staffProvider.getStaff();
 
         //Get current Semester
-        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
-        if (currentSemester == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Current semester not added to system"
-            ));
-        }
+        Semester currentSemester = currentSemesterOf(staff);
 
         List<Level> levels = staff.getInstitution().getLevel();
         if (levels == null || levels.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Institution has no class yet"
-            ));
+            throw new ResourceNotFoundException("Institution has no class yet");
         }
         double totalSemesterFees = 0;
         for (Level level : levels) {
@@ -661,35 +590,20 @@ public class FeesService {
             totalSemesterFees += levelFees;
         }
 
-        loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(totalSemesterFees);
+        loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staff.getStaffId(), LogStatus.SUCCESS);
+        return totalSemesterFees;
     }
 
-    public ResponseEntity<?> getTotalFeesPaid(String staffId) {
+    public double getTotalFeesPaid() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid staff Id"
-            ));
-        }
+        Staffs staff = staffProvider.getStaff();
 
         //Get current Semester
-        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
-        if (currentSemester == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Current semester not added to system"
-            ));
-        }
+        Semester currentSemester = currentSemesterOf(staff);
 
         List<Level> levels = staff.getInstitution().getLevel();
         if (levels == null || levels.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Institution has no class yet"
-            ));
+            throw new ResourceNotFoundException("Institution has no class yet");
         }
 
         double totalAmountPaid = 0;
@@ -698,46 +612,22 @@ public class FeesService {
             totalAmountPaid += levelFeesPaid;
         }
 
-        loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(totalAmountPaid);
+        loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staff.getStaffId(), LogStatus.SUCCESS);
+        return totalAmountPaid;
     }
 
-    public ResponseEntity<?> getRecentPayments(String staffId) {
+    public List<RecentPaymentRecords> getRecentPayments() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(
-                    LogType.FEES,
-                    LogAction.READ,
-                    "Invalid staff Id",
-                    staffId, LogStatus.FAILED
-            );
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid staff Id"
-            ));
-        }
+        Staffs staff = staffProvider.getStaff();
 
-        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
-        if (currentSemester == null) {
-            loggingService.logGeneralActivity(
-                    LogType.FEES,
-                    LogAction.READ,
-                    "Current semester not added to system",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Current semester not added to system"
-            ));
-        }
+        Semester currentSemester = currentSemesterOf(staff);
 
         List<PaymentRecords> paymentRecords = paymentRecordsRepository
                 .findFirst15ByInstitution_InstitutionIdAndFeeRecord_Semester_SemesterIDAndDeletedAtIsNullOrderByDateOfPaymentDesc(
                         currentSemester.getInstitution().getInstitutionId(), currentSemester.getSemesterID()
                 );
         if (paymentRecords == null || paymentRecords.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "N/A", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "'message", "No recent payments found"
-            ));
+            throw new ResourceNotFoundException("No recent payments found");
         }
 
         List<RecentPaymentRecords> recentPaymentRecords = new ArrayList<>();
@@ -760,7 +650,16 @@ public class FeesService {
                 LogType.FEES,
                 LogAction.READ,
                 "Fetched recent payment records",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(recentPaymentRecords);
+                staff.getStaffId(), LogStatus.SUCCESS);
+        return recentPaymentRecords;
+    }
+
+    // Every current-term figure needs a term; the wording is the one the clients already show.
+    private Semester currentSemesterOf(Staffs staff) {
+        Semester currentSemester = attendanceService.getCurrentSemester(staff.getInstitution());
+        if (currentSemester == null) {
+            throw new ResourceNotFoundException("Current semester not added to system");
+        }
+        return currentSemester;
     }
 }

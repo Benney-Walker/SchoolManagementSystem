@@ -14,16 +14,16 @@ import com.codewithben.schoolmanagementsystem.Entity.Staffs;
 import com.codewithben.schoolmanagementsystem.Repository.LevelRepository;
 import com.codewithben.schoolmanagementsystem.Repository.LevelSpecialPaymentRepo;
 import com.codewithben.schoolmanagementsystem.Repository.SpecialPaymentRepo;
-import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @RequiredArgsConstructor
 @Service
@@ -35,16 +35,19 @@ public class SpecialPaymentService {
 
     private final LevelRepository levelRepository;
 
-    private final StaffsRepository staffsRepository;
+    private final AuthenticatedStaffProvider staffProvider;
 
     private final LoggingService loggingService;
 
-    public ResponseEntity<?> addSpecialPayment(NewSpecialPayment newSpecialPayment, String staffId) {
+    /**
+     * Returns what happened ("All records saved", or which classes already had the fee).
+     * Transactional, so an invalid class id really saves nothing, as its message says (the
+     * classes before it used to stay saved).
+     */
+    @Transactional
+    public String addSpecialPayment(NewSpecialPayment newSpecialPayment) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if(staff == null){
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+        Staffs staff = staffProvider.getStaff();
 
         SpecialPayment specialPayment = specialPaymentRepo.findByInstitution_InstitutionIdAndPaymentType(
                 staff.getInstitution().getInstitutionId(),
@@ -58,14 +61,10 @@ public class SpecialPaymentService {
         }
 
         List<String> skippedLevels = new ArrayList<>();
-        boolean anyInvalidId = false;
 
         for (String levelId : newSpecialPayment.getLevelList()) {
-            Level level = levelRepository.findByLevelID(levelId).orElse(null);
-            if(level == null){
-                anyInvalidId = true;
-                break;
-            }
+            Level level = levelRepository.findByLevelID(levelId)
+                    .orElseThrow(() -> new ConflictException("No record saved, some class Ids invalid"));
 
             LevelSpecialPayment levelSpecialPayment = levelSpecialPaymentRepo
                     .findBySpecialPayment_IdAndLevel_LevelID(specialPayment.getId(), levelId).orElse(null);
@@ -83,12 +82,6 @@ public class SpecialPaymentService {
             levelSpecialPaymentRepo.save(levelSpecialPayment);
         }
 
-        if(anyInvalidId) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "No record saved, some class Ids invalid"
-            ));
-        }
-
         String message;
         if (skippedLevels.isEmpty()) {
             message = "All records saved";
@@ -100,19 +93,15 @@ public class SpecialPaymentService {
                 LogType.FEES,
                 LogAction.CREATE,
                 message,
-                staffId,
+                staff.getStaffId(),
                 LogStatus.SUCCESS
         );
-        return ResponseEntity.ok(Map.of(
-                "message", message
-        ));
+        return message;
     }
 
-    public ResponseEntity<?> loadSpecialPayments(String paymentType, String staffId) {
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if(staff == null){
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+    public List<SpecialPaymentRecord> loadSpecialPayments(String paymentType) {
+
+        Staffs staff = staffProvider.getStaff();
 
         List<LevelSpecialPayment> specialPaymentList = levelSpecialPaymentRepo
                 .findBySpecialPayment_PaymentTypeAndSpecialPayment_Institution(
@@ -120,16 +109,7 @@ public class SpecialPaymentService {
                         staff.getInstitution()
                 );
         if (specialPaymentList == null || specialPaymentList.isEmpty()) {
-            loggingService.logGeneralActivity(
-                    LogType.FEES,
-                    LogAction.READ,
-                    "No special payment of type " + paymentType,
-                    staffId,
-                    LogStatus.FAILED
-            );
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No special payment of type " + paymentType
-            ));
+            throw new ResourceNotFoundException("No special payment of type " + paymentType);
         }
 
         List<SpecialPaymentRecord> specialPaymentRecordList = new ArrayList<>();
@@ -146,24 +126,15 @@ public class SpecialPaymentService {
             specialPaymentRecordList.add(newRecord);
         }
 
-        return ResponseEntity.ok(specialPaymentRecordList);
+        return specialPaymentRecordList;
     }
 
-    public ResponseEntity<?> updateSpecialPayment(UpdateSpecialPayment updateSpecialPayment, String staffId) {
+    public void updateSpecialPayment(UpdateSpecialPayment updateSpecialPayment) {
 
-        LevelSpecialPayment levelSpecialPayment = levelSpecialPaymentRepo.findById(updateSpecialPayment.getId()).orElse(null);
-        if(levelSpecialPayment == null){
-            loggingService.logGeneralActivity(
-                    LogType.FEES,
-                    LogAction.UPDATE,
-                    "Record do not exist",
-                    staffId,
-                    LogStatus.FAILED
-            );
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Record not exist"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
+
+        LevelSpecialPayment levelSpecialPayment = levelSpecialPaymentRepo.findById(updateSpecialPayment.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Record not exist"));
 
         levelSpecialPayment.setAmount(updateSpecialPayment.getAmount());
         levelSpecialPayment.setDescription(updateSpecialPayment.getDescription());
@@ -174,9 +145,8 @@ public class SpecialPaymentService {
                 LogType.FEES,
                 LogAction.UPDATE,
                 "Successfully updated record",
-                staffId,
+                caller.getStaffId(),
                 LogStatus.SUCCESS
         );
-        return ResponseEntity.ok().build();
     }
 }
