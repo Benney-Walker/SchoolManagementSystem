@@ -11,6 +11,7 @@ import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.PaymentRules;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
@@ -216,6 +217,13 @@ public class FeesService {
                 .anyMatch(role -> role != null && role.getStaffRole() == StaffRoles.ACCOUNTANT);
         if (!accountant) {
             throw new ForbiddenException("Only the accountant can delete a payment record");
+        }
+
+        // Required (3-255 characters). Without this check a missing ?reason= reached
+        // reason.strip() below and answered 500.
+        String reasonProblem = PaymentRules.deletionReasonProblem(reason);
+        if (reasonProblem != null) {
+            throw new BadRequestException(reasonProblem);
         }
 
         PaymentRecords paymentRecord = transactionId == null ? null : paymentRecordsRepository
