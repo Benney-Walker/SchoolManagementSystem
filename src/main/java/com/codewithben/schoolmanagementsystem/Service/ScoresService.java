@@ -20,6 +20,7 @@ import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.util.*;
 
+@Slf4j
 @AllArgsConstructor
 @Service
 public class ScoresService {
@@ -135,6 +137,7 @@ public class ScoresService {
         // desktop outbox treats as permanent), instead of a NumberFormatException/NPE 500 that
         // the outbox retries forever and that blocks every queued change behind it.
         if (scores == null || scores.isEmpty()) {
+            log.error("Score records cannot be empty");
             throw new BadRequestException("Score records cannot be empty");
         }
 
