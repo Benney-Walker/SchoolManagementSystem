@@ -33,9 +33,8 @@ public class FinanceController {
     @PostMapping("/v2/new-fees")
     public ResponseEntity<?> newFees(@Valid @RequestBody NewFees newFees) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.addNewSemesterFees(newFees, staffId);
+        feesService.addNewSemesterFees(newFees);
+        return ResponseEntity.ok().build();
     }
 
     @PostMapping("/v1/add-fees-payment")

@@ -8,8 +8,11 @@ import com.codewithben.schoolmanagementsystem.DTO.RabbitMQ.Fees.PaymentReport;
 import com.codewithben.schoolmanagementsystem.DTO.Report.GradeFeesReport;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.PaymentRules;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +52,10 @@ public class FeesService {
     private final IdGenerationService idService;
 
     private final AttendanceService attendanceService;
+
+    private final LookUpService lookUpService;
+
+    private final AuthenticatedStaffProvider staffProvider;
 
 
     // Displays student Fees
@@ -446,36 +453,22 @@ public class FeesService {
                 .sum();
     }
 
-    public ResponseEntity<?> addNewSemesterFees(NewFees newFees, String staffId) {
+    public void addNewSemesterFees(NewFees newFees) {
+
+        Staffs caller = staffProvider.getStaff();
 
         Semester semester = semesterRepository.findBySemesterID(newFees.getSemesterId()).orElse(null);
         if (semester == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.CREATE, "Invalid term Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid term Id"
-            ));
+            throw new ResourceNotFoundException("Term not found");
+        }
+
+        if (!caller.getInstitution().equals(semester.getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this action");
         }
 
         List<Level> levels = levelRepository.findAllByLevelIDIn(newFees.getLevelIds());
         if (levels == null || levels.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.CREATE, "All selected classes are not found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "All selected classes are not found"
-            ));
-        }
-
-        //Compare found classes and not found classes
-        List<String> foundClasses = levels.stream().map(
-                Level::getLevelID
-        ).toList();
-
-        List<String> missingIds = newFees.getLevelIds().stream()
-                .filter(id -> !foundClasses.contains(id))
-                .toList();
-        if (!missingIds.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "These Ids are invalid: " + String.join(", ", missingIds)
-            ));
+            throw new ResourceNotFoundException("Classes or grades not found");
         }
 
         List<Fees> createdRecords = new ArrayList<>();
@@ -503,7 +496,7 @@ public class FeesService {
             }
         }
         if (!createdRecords.isEmpty() && !affectedClasses.isEmpty()) {
-            feesRepository.saveAll(createdRecords);
+            feesRepository.saveAllAndFlush(createdRecords);
 
             //Publish fee creation to rabbitMQ
             FeeCreation feeCreation = new FeeCreation();
@@ -516,18 +509,12 @@ public class FeesService {
             loggingService.logGeneralActivity(
                     LogType.FEES, LogAction.CREATE,
                     "Added term fee for " + levels.stream().map(Level::getLevelName).collect(Collectors.joining(", ")),
-                    staffId, LogStatus.SUCCESS);
-            return ResponseEntity.ok(Map.of(
-                    "message", "Added term fee for " + levels.stream().map(Level::getLevelName).collect(Collectors.joining(", "))
-            ));
+                    caller.getStaffId(), LogStatus.SUCCESS);
         } else {
             loggingService.logGeneralActivity(
                     LogType.FEES, LogAction.CREATE,
                     String.join(", ", notAffectedClasses) + " has no special fees added so could not process actual fees",
-                    staffId, LogStatus.SUCCESS);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", String.join(", ", notAffectedClasses) + " has no special fees added so could not process actual fees"
-            ));
+                    caller.getStaffId(), LogStatus.SUCCESS);
         }
     }
 
