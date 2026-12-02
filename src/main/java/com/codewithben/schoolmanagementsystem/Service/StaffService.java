@@ -5,6 +5,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginResponse;
 import com.codewithben.schoolmanagementsystem.DTO.Auth.RefreshRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.FindStaffDTO;
+import com.codewithben.schoolmanagementsystem.DTO.Staff.NewPrincipal;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ResetStaffPassword;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ViewStaffList;
 import com.codewithben.schoolmanagementsystem.Entity.*;
@@ -158,52 +159,53 @@ public class StaffService {
         return ResponseEntity.ok(staffID);
     }
 
-    public ResponseEntity<?> addNewPrincipal(Institution institution, String firstName, String surName, String gender, String dateOfBirth,
-                                         String email, String password, String phoneNumber,
-                                         List<String> staffRoles) {
+    public String addNewPrincipal(NewPrincipal request) {
+
+        Institution institution = lookUpService.getInstitutionDetails(request.getInstitutionId());
+
+        String firstName = request.getFirstName().toUpperCase();
+        String surName = request.getLastName().toUpperCase();
 
         boolean duplicateExist = staffsRepository.existsByFirstNameAndLastNameAndInstitution_InstitutionId(
-                firstName.toUpperCase(), surName.toUpperCase(), institution.getInstitutionId()
+                firstName, surName, institution.getInstitutionId()
         );
         if (duplicateExist) {
-            loggingService.logNewSubscription(LogType.STAFF, LogAction.CREATE, "Staff already exist", LogStatus.FAILED, institution);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Staff already exist"
-            ));
+            throw new ConflictException("Staff already exist");
         }
 
-        if (staffsRepository.existsByPhoneNumberAndInstitution_InstitutionId(phoneNumber, institution.getInstitutionId())) {
-            loggingService.logNewSubscription(LogType.STAFF, LogAction.CREATE, "Phone number already exist", LogStatus.FAILED, institution);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Phone number already exist"
-            ));
+        if (
+                staffsRepository
+                .existsByPhoneNumberAndInstitution_InstitutionId(
+                        request.getPhoneNumber(), institution.getInstitutionId()
+                )
+        ) {
+            throw new ConflictException("Phone number already exist");
         }
 
         String staffID = idGenerationService.generateEntityId(CodeNames.STAFF);
         Staffs newPrincipal = new Staffs();
         newPrincipal.setStaffId(staffID);
-        newPrincipal.setFirstName(firstName.toUpperCase());
-        newPrincipal.setLastName(surName.toUpperCase());
-        newPrincipal.setGender(gender.toUpperCase());
-        newPrincipal.setDateOfBirth(LocalDate.parse(dateOfBirth));
-        newPrincipal.setEmail(email);
+        newPrincipal.setFirstName(firstName);
+        newPrincipal.setLastName(surName);
+        newPrincipal.setGender(request.getGender().toUpperCase());
+        newPrincipal.setDateOfBirth(LocalDate.parse(request.getDateOfBirth()));
+        newPrincipal.setEmail(request.getEmail());
 
-        String hashedPassword = bCryptPasswordEncoder.encode(password);
-        newPrincipal.setPassword(hashedPassword);
-        newPrincipal.setPhoneNumber(phoneNumber);
+        newPrincipal.setPassword(bCryptPasswordEncoder.encode(request.getPassword()));
+        newPrincipal.setPhoneNumber(request.getPhoneNumber());
         newPrincipal.setDateOfRegistration(LocalDate.now());
         newPrincipal.setStaffStatus(StaffStatus.ACTIVE);
         newPrincipal.setInstitution(institution);
         staffsRepository.save(newPrincipal);
 
-        newPrincipal.setRoles(saveStaffRoles(newPrincipal, staffRoles));
+        newPrincipal.setRoles(saveStaffRoles(newPrincipal, request.getRoles()));
         staffsRepository.save(newPrincipal);
 
         loggingService.logGeneralActivity(
                 LogType.STAFF, LogAction.CREATE,
                 "Added new principal for new subscription: " + newPrincipal.getFirstName() + " " + newPrincipal.getLastName(),
                 "", LogStatus.SUCCESS);
-        return ResponseEntity.ok(staffID);
+        return staffID;
     }
 
     private List<StaffRolesEntity> saveStaffRoles(Staffs staff, List<String> staffRoles) {

@@ -11,6 +11,7 @@ import com.codewithben.schoolmanagementsystem.Service.InstitutionService;
 import com.codewithben.schoolmanagementsystem.Service.LoggingService;
 import com.codewithben.schoolmanagementsystem.Service.StaffService;
 import com.codewithben.schoolmanagementsystem.Utility.JwtUtility;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,35 +42,16 @@ public class AuthenticationController {
     public ResponseEntity<?> schoolSubscription(@RequestBody InstitutionRegistrationDTO data) {
 
         if (!data.getSubscriptionCode().equals(subscriptionCode)) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body("Invalid subscription code");
+            throw new ConflictException("Invalid subscription code");
         }
 
-        return institutionService.addNewInstitution(data.getInstitutionName());
+        return ResponseEntity.ok(institutionService.addNewInstitution(data.getInstitutionName()));
     }
 
     @PostMapping("/v1/enroll-new-principal")
     public ResponseEntity<?> newPrincipal(@RequestBody NewPrincipal newPrincipal) {
-        String firstName = newPrincipal.getFirstName();
-        String lastName = newPrincipal.getLastName();
-        String gender = newPrincipal.getGender();
-        String dateOfBirth = newPrincipal.getDateOfBirth();
-        String email = newPrincipal.getEmail();
-        String password = newPrincipal.getPassword();
-        String phoneNumber = newPrincipal.getPhoneNumber();
-        List<String> role = newPrincipal.getRoles();
-        String institutionID = newPrincipal.getInstitutionId();
 
-        Institution institution = institutiionRepository.findByInstitutionId(institutionID).orElse(null);
-        if (institution == null) {
-
-            loggingService.logNewSubscription(LogType.STAFF, LogAction.CREATE, "Invalid institution Id", LogStatus.FAILED, null);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Invalid institution ID"
-            ));
-        }
-
-        return staffService.addNewPrincipal(institution, firstName, lastName, gender, dateOfBirth,
-                    email, password, phoneNumber, role);
+        return ResponseEntity.ok(staffService.addNewPrincipal(newPrincipal));
     }
 
     @PostMapping("/v1/staff-login")
