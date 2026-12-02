@@ -17,8 +17,6 @@ import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
