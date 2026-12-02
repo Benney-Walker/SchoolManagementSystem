@@ -13,16 +13,16 @@ import com.codewithben.schoolmanagementsystem.Repository.LevelRepository;
 import com.codewithben.schoolmanagementsystem.Repository.MessagesRepository;
 import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
 import com.codewithben.schoolmanagementsystem.Repository.StudentsRepository;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.InternalServerError;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @Service
@@ -41,13 +41,12 @@ public class BroadcastService {
 
     private final LevelRepository levelRepository;
 
-    public ResponseEntity<?> broadcastCustomBulkSms(SmsRequest smsRequest, String staffId) {
+    private final AuthenticatedStaffProvider staffProvider;
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            log.error("Staff with id {} not found. /Broadcasting/", staffId);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-        }
+    public void broadcastCustomBulkSms(SmsRequest smsRequest) {
+
+        Staffs staff = staffProvider.getStaff();
+        String staffId = staff.getStaffId();
 
         List<String> staffRoles = new ArrayList<>();
         List<String> levelIds = new ArrayList<>();
@@ -62,15 +61,7 @@ public class BroadcastService {
         List<Staffs> staffAudience = getStaffAudience(staffRoles, staff.getInstitution());
         List<Students> studentAudience = getStudentAudience(levelIds, staff.getInstitution());
         if (staffAudience.isEmpty() && studentAudience.isEmpty()) {
-            loggingService.logGeneralActivity(
-                    LogType.BROADCAST,
-                    LogAction.CREATE,
-                    "Selected audience has no actual recipients",
-                    staffId, LogStatus.FAILED
-            );
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Selected audience has no actual recipients"
-            ));
+            throw new ResourceNotFoundException("Selected audience has no actual recipients");
         }
 
         List<String> broadcastRecipients = new ArrayList<>();
@@ -104,8 +95,7 @@ public class BroadcastService {
                     "Could not send messages! Contact developer.",
                     staffId, LogStatus.FAILED
             );
-
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+            throw new InternalServerError("Could not send messages! Contact developer.");
         }
 
         Messages newMessage = Messages.builder()
@@ -125,7 +115,6 @@ public class BroadcastService {
                 "Successfully sent messages",
                 staffId, LogStatus.SUCCESS
         );
-        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     private List<String> getAudienceList(List<String> levelIds, List<String> staffRoles) {

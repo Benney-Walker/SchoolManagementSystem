@@ -9,18 +9,19 @@ import com.codewithben.schoolmanagementsystem.DTO.School.UpdateSchoolProfile;
 import com.codewithben.schoolmanagementsystem.Entity.Institution;
 import com.codewithben.schoolmanagementsystem.Entity.Staffs;
 import com.codewithben.schoolmanagementsystem.Repository.InstitutiionRepository;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.BrandingImages;
+import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
+import com.codewithben.schoolmanagementsystem.exceptions.InternalServerError;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -38,25 +39,22 @@ public class SchoolProfileService {
 
     private static final Set<StaffRoles> EDITORS = Set.of(StaffRoles.PRINCIPAL, StaffRoles.ADMINISTRATOR);
 
+    private static final String PNG_CONTENT_TYPE = "image/png";
+
     private final InstitutiionRepository institutionRepository;
     private final ObjectStorageService storage;
     private final BrandingAssetService brandingAssetService;
     private final LoggingService loggingService;
+    private final AuthenticatedStaffProvider staffProvider;
 
-    public ResponseEntity<?> getProfile(Staffs staff) {
-        if (staff == null || staff.getInstitution() == null) {
-            return staffNotFound();
-        }
-        return ResponseEntity.ok(toDto(staff.getInstitution()));
+    public SchoolProfileDTO getProfile() {
+        Staffs staff = staffProvider.getStaff();
+        return toDto(staff.getInstitution());
     }
 
-    public ResponseEntity<?> updateProfile(UpdateSchoolProfile data, Staffs staff) {
-        if (staff == null || staff.getInstitution() == null) {
-            return staffNotFound();
-        }
-        if (!canEdit(staff)) {
-            return forbidden(staff, "update the school profile");
-        }
+    public SchoolProfileDTO updateProfile(UpdateSchoolProfile data) {
+        Staffs staff = staffProvider.getStaff();
+        requireEditor(staff, "update the school profile");
 
         Institution institution = staff.getInstitution();
         institution.setMotto(blankToNull(data.getMotto()));
@@ -65,31 +63,26 @@ public class SchoolProfileService {
 
         loggingService.logGeneralActivity(LogType.INSTITUTION, LogAction.UPDATE,
                 "Updated school motto and address", staff.getStaffId(), LogStatus.SUCCESS);
-        return ResponseEntity.ok(toDto(institution));
+        return toDto(institution);
     }
 
-    public ResponseEntity<?> uploadImage(BrandingImages.Kind kind, MultipartFile file, Staffs staff) {
-        if (staff == null || staff.getInstitution() == null) {
-            return staffNotFound();
-        }
-        if (!canEdit(staff)) {
-            return forbidden(staff, "upload the school " + kind.label());
-        }
+    public SchoolProfileDTO uploadImage(BrandingImages.Kind kind, MultipartFile file) {
+        Staffs staff = staffProvider.getStaff();
+        requireEditor(staff, "upload the school " + kind.label());
         if (!storage.isConfigured()) {
-            return storageNotConfigured();
+            // Was 503; there is no 503 exception, and the profile's uploadsEnabled=false
+            // already tells the client to hide the upload.
+            throw new InternalServerError("File storage is not configured. Contact support");
         }
 
         byte[] png;
         try {
             png = BrandingImages.prepare(file == null ? null : file.getBytes(), kind);
         } catch (BrandingImages.InvalidImageException e) {
-            loggingService.logGeneralActivity(LogType.INSTITUTION, LogAction.UPDATE,
-                    "Rejected school " + kind.label() + " upload: " + e.getMessage(),
-                    staff.getStaffId(), LogStatus.FAILED);
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+            throw new BadRequestException(e.getMessage());
         } catch (IOException e) {
             log.error("Could not read uploaded {} for {}", kind.label(), staff.getStaffId(), e);
-            return ResponseEntity.badRequest().body(Map.of("message", "Could not read the uploaded file"));
+            throw new BadRequestException("Could not read the uploaded file");
         }
 
         Institution institution = staff.getInstitution();
@@ -98,14 +91,13 @@ public class SchoolProfileService {
 
         String newUrl;
         try {
-            newUrl = storage.put(key, png, MediaType.IMAGE_PNG_VALUE);
+            newUrl = storage.put(key, png, PNG_CONTENT_TYPE);
         } catch (RuntimeException e) {
             log.error("Could not store school {} for institution {}", kind.label(), institution.getInstitutionId(), e);
             loggingService.logGeneralActivity(LogType.INSTITUTION, LogAction.UPDATE,
                     "Could not store school " + kind.label(), staff.getStaffId(), LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of(
-                    "message", "Could not save the " + kind.label() + ". Try again later"
-            ));
+            // Was 502; there is no 502 exception.
+            throw new InternalServerError("Could not save the " + kind.label() + ". Try again later");
         }
 
         String oldUrl = currentUrl(institution, kind);
@@ -129,21 +121,17 @@ public class SchoolProfileService {
 
         loggingService.logGeneralActivity(LogType.INSTITUTION, LogAction.UPDATE,
                 "Uploaded school " + kind.label(), staff.getStaffId(), LogStatus.SUCCESS);
-        return ResponseEntity.ok(toDto(institution));
+        return toDto(institution);
     }
 
-    public ResponseEntity<?> deleteImage(BrandingImages.Kind kind, Staffs staff) {
-        if (staff == null || staff.getInstitution() == null) {
-            return staffNotFound();
-        }
-        if (!canEdit(staff)) {
-            return forbidden(staff, "remove the school " + kind.label());
-        }
+    public SchoolProfileDTO deleteImage(BrandingImages.Kind kind) {
+        Staffs staff = staffProvider.getStaff();
+        requireEditor(staff, "remove the school " + kind.label());
 
         Institution institution = staff.getInstitution();
         String oldUrl = currentUrl(institution, kind);
         if (oldUrl == null) {
-            return ResponseEntity.ok(toDto(institution));
+            return toDto(institution);
         }
 
         setUrl(institution, kind, null);
@@ -153,22 +141,16 @@ public class SchoolProfileService {
 
         loggingService.logGeneralActivity(LogType.INSTITUTION, LogAction.DELETE,
                 "Removed school " + kind.label(), staff.getStaffId(), LogStatus.SUCCESS);
-        return ResponseEntity.ok(toDto(institution));
+        return toDto(institution);
     }
 
-    /** The stored image as PNG, for previews in the desktop app. */
-    public ResponseEntity<?> getImage(BrandingImages.Kind kind, Staffs staff) {
-        if (staff == null || staff.getInstitution() == null) {
-            return staffNotFound();
-        }
+    /** The stored image as PNG bytes, for previews in the desktop app; 404 when none is uploaded. */
+    public byte[] getImage(BrandingImages.Kind kind) {
+        Staffs staff = staffProvider.getStaff();
         String url = currentUrl(staff.getInstitution(), kind);
         return brandingAssetService.getImage(url)
-                .<ResponseEntity<?>>map(image -> ResponseEntity.ok()
-                        .contentType(MediaType.IMAGE_PNG)
-                        .body(BrandingImages.toPng(image)))
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                        "message", "No " + kind.label() + " uploaded"
-                )));
+                .map(BrandingImages::toPng)
+                .orElseThrow(() -> new ResourceNotFoundException("No " + kind.label() + " uploaded"));
     }
 
     private SchoolProfileDTO toDto(Institution institution) {
@@ -207,24 +189,10 @@ public class SchoolProfileService {
         }
     }
 
-    private ResponseEntity<?> forbidden(Staffs staff, String action) {
-        loggingService.logGeneralActivity(LogType.INSTITUTION, LogAction.UPDATE,
-                "Not allowed to " + action, staff.getStaffId(), LogStatus.FAILED);
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                "message", "Only the principal or an administrator can " + action
-        ));
-    }
-
-    private static ResponseEntity<?> staffNotFound() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                "message", "Session expired. Login again"
-        ));
-    }
-
-    private static ResponseEntity<?> storageNotConfigured() {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                "message", "File storage is not configured. Contact support"
-        ));
+    private static void requireEditor(Staffs staff, String action) {
+        if (!canEdit(staff)) {
+            throw new ForbiddenException("Only the principal or an administrator can " + action);
+        }
     }
 
     private static String blankToNull(String value) {

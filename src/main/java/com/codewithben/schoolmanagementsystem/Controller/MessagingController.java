@@ -2,9 +2,9 @@ package com.codewithben.schoolmanagementsystem.Controller;
 
 import com.codewithben.schoolmanagementsystem.DTO.Broadcast.SmsRequest;
 import com.codewithben.schoolmanagementsystem.Service.BroadcastService;
-import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,14 +18,11 @@ public class MessagingController {
 
     private final BroadcastService broadcastService;
 
-    private final AuthenticatedStaffProvider authenticatedStaffProvider;
-
     @PostMapping("/v1/broadcast-sms")
     public ResponseEntity<?> smsRequest(@Valid @RequestBody SmsRequest smsRequest) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-         return broadcastService.broadcastCustomBulkSms(smsRequest, staffId);
+        broadcastService.broadcastCustomBulkSms(smsRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     @PostMapping("/v1/broadcast-email")
