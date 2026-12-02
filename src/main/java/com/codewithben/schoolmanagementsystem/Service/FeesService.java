@@ -133,31 +133,25 @@ public class FeesService {
     }
 
     //Fetches individual payment records according to grade and semester
-    public ResponseEntity<?> fetchIndividualPaymentRecords(String studentId, String levelId, String semesterId, String staffId) {
+    public List<StudentPaymentRecords> fetchIndividualPaymentRecords(String studentId, String levelId, String semesterId) {
+
+        Staffs caller = staffProvider.getStaff();
 
         Fees fees = feesRepository.findBySemester_SemesterIDAndLevel_LevelID(
                 semesterId, levelId
-        ).orElse(null);
-        if (fees == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "Term fees not found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Term fees not found"
-            ));
+        ).orElseThrow(() -> new ResourceNotFoundException("Term fee not added"));
+
+        if (!caller.getInstitution().equals(fees.getInstitution())) {
+            throw new ForbiddenException("You are not allowed to perform this action");
         }
 
         StudentFeeRecord studentFeeRecord = studentFeeRecordRepository
-                .findByStudent_StudentIdAndFees_FeesId(studentId, fees.getFeesId()).orElse(null);
-        if (studentFeeRecord == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.READ, "No records found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records found"
-            ));
-        }
+                .findByStudent_StudentIdAndFees_FeesId(studentId, fees.getFeesId())
+                .orElseThrow(() -> new ResourceNotFoundException("Term fee not added"));
 
         List<StudentPaymentRecords> studentPaymentRecordsList = new ArrayList<>();
         // Deleted payments are left out (issue 3).
         for (PaymentRecords paymentRecord : PaymentRules.activePayments(studentFeeRecord.getPaymentRecords())) {
-
 
             StudentPaymentRecords studentPaymentRecords = StudentPaymentRecords.builder()
                     .paymentId(paymentRecord.getRecordsId())
@@ -180,8 +174,8 @@ public class FeesService {
         loggingService.logGeneralActivity(
                 LogType.FEES, LogAction.READ,
                 "Fetched payments record for " + studentFeeRecord.getStudent().getFirstName() + " " + studentFeeRecord.getStudent().getLastName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(studentPaymentRecordsList);
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return studentPaymentRecordsList;
     }
 
     @Transactional

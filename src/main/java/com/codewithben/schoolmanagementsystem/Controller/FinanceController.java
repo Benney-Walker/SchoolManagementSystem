@@ -49,9 +49,7 @@ public class FinanceController {
                                                  @RequestParam String levelId,
                                                  @RequestParam String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.fetchIndividualPaymentRecords(studentId, levelId, semesterId, staffId);
+        return ResponseEntity.ok(feesService.fetchIndividualPaymentRecords(studentId, levelId, semesterId));
     }
 
     @PutMapping("/v1/update-payment-details")
