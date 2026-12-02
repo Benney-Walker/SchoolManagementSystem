@@ -1,20 +1,14 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
-import com.codewithben.schoolmanagementsystem.Constants.LogAction;
-import com.codewithben.schoolmanagementsystem.Constants.LogStatus;
-import com.codewithben.schoolmanagementsystem.Constants.LogType;
 import com.codewithben.schoolmanagementsystem.Constants.StaffRoles;
 import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.LevelRepository;
 import com.codewithben.schoolmanagementsystem.Repository.SemesterRepository;
-import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
 import com.codewithben.schoolmanagementsystem.Repository.StudentsRepository;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -24,19 +18,14 @@ import java.util.Objects;
  * checked against the caller's school before it is read or changed. Another school's record
  * is answered exactly like a missing one (404), so responses don't reveal other schools' ids.
  *
- * Usage:
+ * Usage (the caller comes from AuthenticatedStaffProvider.getStaff()):
  * <pre>
- *   Scoped&lt;Staffs&gt; caller = scope.caller(staffId);
- *   if (caller.failed()) return caller.error();
- *   Scoped&lt;Level&gt; level = scope.level(caller.value(), levelId, LogType.STUDENT, LogAction.READ);
- *   if (level.failed()) return level.error();
+ *   Level level = schoolScope.level(caller, levelId);   // throws ResourceNotFoundException
  * </pre>
  */
 @Service
 @RequiredArgsConstructor
 public class SchoolScopeService {
-
-    private final StaffsRepository staffsRepository;
 
     private final LevelRepository levelRepository;
 
@@ -44,54 +33,30 @@ public class SchoolScopeService {
 
     private final StudentsRepository studentsRepository;
 
-    private final LoggingService loggingService;
-
-    /** A value, or the response to return instead. */
-    public record Scoped<T>(T value, ResponseEntity<?> error) {
-
-        static <T> Scoped<T> found(T value) {
-            return new Scoped<>(value, null);
+    public Level level(Staffs staff, String levelId) {
+        if (levelId == null) {
+            throw new ResourceNotFoundException("Invalid class Id");
         }
-
-        static <T> Scoped<T> refused(ResponseEntity<?> error) {
-            return new Scoped<>(null, error);
-        }
-
-        public boolean failed() {
-            return error != null;
-        }
-    }
-
-    /** The logged-in staff member, with a school; else 401. */
-    public Scoped<Staffs> caller(String staffId) {
-        Staffs staff = staffId == null ? null : staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null || staff.getInstitution() == null) {
-            return Scoped.refused(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                    "message", "Session expired. Login again"
-            )));
-        }
-        return Scoped.found(staff);
-    }
-
-    public Scoped<Level> level(Staffs staff, String levelId, LogType logType, LogAction action) {
-        Level level = levelId == null ? null : levelRepository
+        return levelRepository
                 .findByLevelIDAndInstitution_InstitutionId(levelId, staff.getInstitution().getInstitutionId())
-                .orElse(null);
-        return level == null ? notFound(staff, logType, action, "Invalid class Id") : Scoped.found(level);
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid class Id"));
     }
 
-    public Scoped<Semester> semester(Staffs staff, String semesterId, LogType logType, LogAction action) {
+    public Semester semester(Staffs staff, String semesterId) {
         Semester semester = semesterId == null ? null : semesterRepository.findBySemesterID(semesterId).orElse(null);
-        return semester == null || !sameSchool(staff, semester.getInstitution())
-                ? notFound(staff, logType, action, "Invalid term Id")
-                : Scoped.found(semester);
+        if (semester == null || !sameSchool(staff, semester.getInstitution())) {
+            throw new ResourceNotFoundException("Invalid term Id");
+        }
+        return semester;
     }
 
-    public Scoped<Students> student(Staffs staff, String studentId, LogType logType, LogAction action) {
-        Students student = studentId == null ? null : studentsRepository
+    public Students student(Staffs staff, String studentId) {
+        if (studentId == null) {
+            throw new ResourceNotFoundException("Invalid student Id");
+        }
+        return studentsRepository
                 .findByStudentIdAndInstitution_InstitutionId(studentId, staff.getInstitution().getInstitutionId())
-                .orElse(null);
-        return student == null ? notFound(staff, logType, action, "Invalid student Id") : Scoped.found(student);
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid student Id"));
     }
 
     public static boolean sameSchool(Staffs staff, Institution institution) {
@@ -114,12 +79,5 @@ public class SchoolScopeService {
             }
         }
         return false;
-    }
-
-    private <T> Scoped<T> notFound(Staffs staff, LogType logType, LogAction action, String message) {
-        loggingService.logGeneralActivity(logType, action, message, staff.getStaffId(), LogStatus.FAILED);
-        return Scoped.refused(ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                "message", message
-        )));
     }
 }

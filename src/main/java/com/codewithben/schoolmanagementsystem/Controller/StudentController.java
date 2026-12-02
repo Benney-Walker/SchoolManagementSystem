@@ -5,11 +5,9 @@ import com.codewithben.schoolmanagementsystem.DTO.Students.AddNewStudent;
 import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
 import com.codewithben.schoolmanagementsystem.DTO.Students.UpdateStudentPersonalData;
 import com.codewithben.schoolmanagementsystem.Service.*;
-import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.PdfResponses;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,8 +25,6 @@ public class StudentController {
     private final AttendanceService attendanceService;
 
     private final ReportService reportService;
-
-    private final AuthenticatedStaffProvider authenticatedStaffProvider;
 
     @GetMapping("/v1/absent-students")
     public ResponseEntity<?> getAbsentees() {
@@ -80,18 +76,15 @@ public class StudentController {
     @PutMapping("/v1/update-student-data")
     public ResponseEntity<?> updateStudentData(@Valid @RequestBody UpdateStudentPersonalData data) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return studentService.updateStudentPersonalData(data, staffId);
+        studentService.updateStudentPersonalData(data);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/load-students-for-attendance/{levelId}/{date}")
     public ResponseEntity<?> loadStudentsForAttendance(@PathVariable String levelId,
                                                        @PathVariable String date) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return attendanceService.loadStudentsForAttendance(levelId, date, staffId);
+        return ResponseEntity.ok(attendanceService.loadStudentsForAttendance(levelId, date));
     }
 
     @PostMapping("/v2/mark-attendance")
@@ -99,9 +92,8 @@ public class StudentController {
                                             @RequestHeader("levelId") String levelId,
                                             @Valid @RequestBody List<AttendanceRequestList> list) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return attendanceService.saveAttendance(levelId, date, list, staffId);
+        attendanceService.saveAttendance(levelId, date, list);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/attendance-records")
@@ -109,26 +101,20 @@ public class StudentController {
                                                    @RequestParam String semesterId,
                                                    @RequestParam String date) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return attendanceService.loadAttendanceRecords(staffId, levelId, semesterId, date);
+        return ResponseEntity.ok(attendanceService.loadAttendanceRecords(levelId, semesterId, date));
     }
 
     @GetMapping("/v1/dates-marked/{levelId}/{semesterId}")
     public ResponseEntity<?> loadDatesMarked(@PathVariable String levelId,
                                              @PathVariable String semesterId) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return attendanceService.loadDatesMarked(staffId, levelId, semesterId);
+        return ResponseEntity.ok(attendanceService.loadDatesMarked(levelId, semesterId));
     }
 
     @GetMapping("/v1/load-students/{levelId}")
     public ResponseEntity<?> loadClassStudents(@PathVariable String levelId) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return studentService.getGradeStudents(levelId, staffId);
+        return ResponseEntity.ok(studentService.getGradeStudents(levelId));
     }
 
     @PutMapping("/v1/promote-student")
@@ -136,18 +122,16 @@ public class StudentController {
                                             @RequestParam String promotionClassId,
                                             @RequestParam String semesterId) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return studentService.promoteStudent(studentId, promotionClassId, semesterId, staffId);
+        studentService.promoteStudent(studentId, promotionClassId, semesterId);
+        return ResponseEntity.ok().build();
     }
 
     @PutMapping("/v1/repeat-student")
     public ResponseEntity<?> repeatStudent(@RequestParam String studentId,
                                            @RequestParam String semesterId) {
 
-        String staffId  = authenticatedStaffProvider.getStaffId();
-
-        return studentService.repeatStudent(studentId, semesterId, staffId);
+        studentService.repeatStudent(studentId, semesterId);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping(value = "/v3/generate-report-card")

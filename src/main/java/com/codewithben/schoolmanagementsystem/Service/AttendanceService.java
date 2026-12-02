@@ -14,11 +14,10 @@ import com.codewithben.schoolmanagementsystem.Entity.*;
 import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -44,42 +43,26 @@ public class AttendanceService {
 
     private final AttendanceDateRepository attendanceDateRepository;
 
-    private final StaffsRepository staffsRepository;
-
     private final RabbitMQProducer rabbitMQProducer;
 
     private final SchoolScopeService schoolScopeService;
 
     private final AuthenticatedStaffProvider staffProvider;
 
-    public ResponseEntity<?> loadStudentsForAttendance(String levelId, String attendanceDate, String staffId) {
+    public List<StudentAttendance> loadStudentsForAttendance(String levelId, String attendanceDate) {
 
         LocalDate selectedDate = LocalDate.parse(attendanceDate, DateTimeFormatter.ISO_DATE);
 
-        SchoolScopeService.Scoped<Staffs> caller = schoolScopeService.caller(staffId);
-        if (caller.failed()) return caller.error();
-        SchoolScopeService.Scoped<Level> foundLevel =
-                schoolScopeService.level(caller.value(), levelId, LogType.ATTENDANCE, LogAction.READ);
-        if (foundLevel.failed()) return foundLevel.error();
-        Level level = foundLevel.value();
+        Staffs caller = staffProvider.getStaff();
+        Level level = schoolScopeService.level(caller, levelId);
 
         Semester semester = getCurrentSemester(level.getInstitution());
         if (semester == null) {
-            loggingService.logGeneralActivity(
-                    LogType.ATTENDANCE,
-                    LogAction.READ,
-                    "Attendance can't be marked today! Vacation or term has not started yet",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Attendance can't be marked today! Vacation or term has not started yet"
-            ));
+            throw new ConflictException("Attendance can't be marked today! Vacation or term has not started yet");
         }
 
         if (UtilityClass.isNotSchoolday(semester, selectedDate)) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Selected date is a holiday", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Attendance cannot be marked today"
-            ));
+            throw new ConflictException("Attendance cannot be marked today");
         }
 
         List<StudentAttendance> records;
@@ -91,10 +74,7 @@ public class AttendanceService {
         if (markedDate == null) {
             List<Students> activeStudents = UtilityClass.getActiveStudents(level.getStudents());
             if (activeStudents.isEmpty()) {
-                loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Class has no students yet", staffId, LogStatus.FAILED);
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                        "message", "Class has no students yet"
-                ));
+                throw new ConflictException("Class has no students yet");
             }
             records = activeStudents
                     .stream().map(s -> new StudentAttendance(
@@ -115,41 +95,26 @@ public class AttendanceService {
                     }).toList();
         }
 
-        loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Fetched " + level.getLevelName() + " attendance records", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(records);
+        loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Fetched " + level.getLevelName() + " attendance records", caller.getStaffId(), LogStatus.SUCCESS);
+        return records;
     }
 
-    public ResponseEntity<?> saveAttendance(String levelId, String date, List<AttendanceRequestList> attendanceList, String staffId) {
+    public void saveAttendance(String levelId, String date, List<AttendanceRequestList> attendanceList) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.CREATE, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid staff Id"
-            ));
-        }
-
-        SchoolScopeService.Scoped<Level> foundLevel =
-                schoolScopeService.level(staff, levelId, LogType.ATTENDANCE, LogAction.CREATE);
-        if (foundLevel.failed()) return foundLevel.error();
-        Level level = foundLevel.value();
+        Staffs staff = staffProvider.getStaff();
+        String staffId = staff.getStaffId();
+        Level level = schoolScopeService.level(staff, levelId);
 
         Semester semester = getCurrentSemester(staff.getInstitution());
         if (semester == null) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.CREATE, "Current term not added to system", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Current term not added to system"
-            ));
+            throw new ConflictException("Current term not added to system");
         }
 
         //Check if date is accepted for attendance
         LocalDate selectedDate = LocalDate.parse(date, DateTimeFormatter.ISO_DATE);
 
         if (UtilityClass.isNotSchoolday(semester, selectedDate)) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Selected date is a holiday", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Attendance cannot be marked today"
-            ));
+            throw new ConflictException("Attendance cannot be marked today");
         }
 
         Map<String, AttendanceStatus> attendanceMap = new HashMap<>();
@@ -243,39 +208,22 @@ public class AttendanceService {
                 .attendanceDate(selectedDate)
                 .build();
         rabbitMQProducer.sendDailyAttendanceEvent(dailyAttendance);
-
-        return ResponseEntity.ok().build();
     }
 
-    public ResponseEntity<?> loadAttendanceRecords(String staffId, String levelId, String semesterId, String date) {
+    public List<StudentAttendance> loadAttendanceRecords(String levelId, String semesterId, String date) {
 
         LocalDate formattedDate = LocalDate.parse(date, DateTimeFormatter.ISO_DATE);
 
-        SchoolScopeService.Scoped<Staffs> caller = schoolScopeService.caller(staffId);
-        if (caller.failed()) return caller.error();
-        SchoolScopeService.Scoped<Level> foundLevel =
-                schoolScopeService.level(caller.value(), levelId, LogType.ATTENDANCE, LogAction.READ);
-        if (foundLevel.failed()) return foundLevel.error();
-        SchoolScopeService.Scoped<Semester> foundSemester =
-                schoolScopeService.semester(caller.value(), semesterId, LogType.ATTENDANCE, LogAction.READ);
-        if (foundSemester.failed()) return foundSemester.error();
+        Staffs caller = staffProvider.getStaff();
+        schoolScopeService.level(caller, levelId);
+        schoolScopeService.semester(caller, semesterId);
 
-        AttendanceDate  markedDate = attendanceDateRepository
-                .findByLevel_LevelIDAndSemester_SemesterIDAndAttendanceDate(
-                        levelId, semesterId, formattedDate
-                ).orElse(null);
-        if (markedDate == null) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "Attendance was not marked", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Attendance was not marked for this date"
-            ));
-        }
+        AttendanceDate markedDate = attendanceDateRepository
+                .findByLevel_LevelIDAndSemester_SemesterIDAndAttendanceDate(levelId, semesterId, formattedDate)
+                .orElseThrow(() -> new ConflictException("Attendance was not marked for this date"));
 
         if (markedDate.getAttendanceRecords() == null || markedDate.getAttendanceRecords().isEmpty()) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "No records found for this class", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "No records found for this class"
-            ));
+            throw new ConflictException("No records found for this class");
         }
 
         List<StudentAttendance> records = new ArrayList<>();
@@ -294,22 +242,16 @@ public class AttendanceService {
         loggingService.logGeneralActivity(
                 LogType.ATTENDANCE, LogAction.READ,
                 "Fetched " + markedDate.getLevel().getLevelName() + " attendance for " + date,
-                staffId, LogStatus.SUCCESS
+                caller.getStaffId(), LogStatus.SUCCESS
         );
-        return ResponseEntity.ok(records);
+        return records;
     }
 
-    public ResponseEntity<?> loadDatesMarked(String staffId, String levelId, String semesterId) {
+    public List<DatesMarked> loadDatesMarked(String levelId, String semesterId) {
 
-        SchoolScopeService.Scoped<Staffs> caller = schoolScopeService.caller(staffId);
-        if (caller.failed()) return caller.error();
-        SchoolScopeService.Scoped<Semester> foundSemester =
-                schoolScopeService.semester(caller.value(), semesterId, LogType.ATTENDANCE, LogAction.READ);
-        if (foundSemester.failed()) return foundSemester.error();
-        SchoolScopeService.Scoped<Level> foundLevel =
-                schoolScopeService.level(caller.value(), levelId, LogType.ATTENDANCE, LogAction.READ);
-        if (foundLevel.failed()) return foundLevel.error();
-        Semester semester = foundSemester.value();
+        Staffs caller = staffProvider.getStaff();
+        Semester semester = schoolScopeService.semester(caller, semesterId);
+        schoolScopeService.level(caller, levelId);
 
         LocalDate startDate = semester.getSemesterStartDate();
         LocalDate endDate = semester.getSemesterEndDate();
@@ -325,10 +267,7 @@ public class AttendanceService {
         List<AttendanceDate> datesMarked = attendanceDateRepository
                 .findByLevel_LevelIDAndSemester_SemesterIDOrderByAttendanceDateAsc(levelId, semesterId);
         if (datesMarked == null || datesMarked.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.ATTENDANCE, LogAction.READ, "No attendance marked for this term", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "No attendance marked for this term"
-            ));
+            throw new ConflictException("No attendance marked for this term");
         }
 
         List<DatesMarked> datesMarkedList = new ArrayList<>();
@@ -361,9 +300,9 @@ public class AttendanceService {
         loggingService.logGeneralActivity(
                 LogType.ATTENDANCE, LogAction.READ,
                 "Fetched the days attendance has been marked",
-                staffId, LogStatus.SUCCESS
+                caller.getStaffId(), LogStatus.SUCCESS
         );
-        return ResponseEntity.ok(datesMarkedList);
+        return datesMarkedList;
     }
 
     //This loads all the absentees for the day

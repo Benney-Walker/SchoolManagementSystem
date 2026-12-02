@@ -12,27 +12,23 @@ import com.codewithben.schoolmanagementsystem.Repository.*;
 import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.StudentEnrolment;
 import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
+import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @AllArgsConstructor
 @Service
 public class StudentService {
-
-    private final StaffsRepository staffsRepository;
 
     private final LevelRepository levelRepository;
 
@@ -203,54 +199,31 @@ public class StudentService {
     // Transactional: the status change and any re-activation billing event belong together. The
     // event is published only after this transaction commits (RabbitMQProducer).
     @Transactional
-    public ResponseEntity<?> updateStudentPersonalData(UpdateStudentPersonalData data, String staffId) {
+    public void updateStudentPersonalData(UpdateStudentPersonalData data) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.UPDATE, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Could not update student! Contact developer"
-            ));
-        }
-        String institutionId = staff.getInstitution().getInstitutionId();
+        Staffs caller = staffProvider.getStaff();
+        String institutionId = caller.getInstitution().getInstitutionId();
 
         // Scoped to the caller's school: another school's student is treated as not found.
         Students student = studentsRepository
                 .findByStudentIdAndInstitution_InstitutionId(data.getStudentId(), institutionId)
-                .orElse(null);
-        if (student == null) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.UPDATE, "Invalid student Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Student Id"
-            ));
-        }
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid Student Id"));
 
         StudentStatus newStatus = parseStudentStatus(data.getStatus());
         if (newStatus == null) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.UPDATE, "Invalid student status", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "message", "Status must be ACTIVE, INACTIVE or GRADUATED"
-            ));
+            throw new BadRequestException("Status must be ACTIVE, INACTIVE or GRADUATED");
         }
 
         // A graduated student has no class, so gradeId is only needed for other statuses.
         Level newClass = null;
         if (newStatus != StudentStatus.GRADUATED) {
             if (data.getGradeId() == null || data.getGradeId().isBlank()) {
-                loggingService.logGeneralActivity(LogType.STUDENT, LogAction.UPDATE, "Class is required", staffId, LogStatus.FAILED);
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                        "message", "Class (grade) is required"
-                ));
+                throw new BadRequestException("Class (grade) is required");
             }
             newClass = levelRepository
                     .findByLevelIDAndInstitution_InstitutionId(data.getGradeId(), institutionId)
-                    .orElse(null);
-            if (newClass == null || StudentEnrolment.isGraduatedPlaceholder(newClass)) {
-                loggingService.logGeneralActivity(LogType.STUDENT, LogAction.UPDATE, "Invalid class Id", staffId, LogStatus.FAILED);
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                        "message", "Invalid class Id"
-                ));
-            }
+                    .filter(level -> !StudentEnrolment.isGraduatedPlaceholder(level))
+                    .orElseThrow(() -> new ResourceNotFoundException("Invalid class Id"));
         }
 
         boolean graduatingNow = newStatus == StudentStatus.GRADUATED
@@ -274,8 +247,7 @@ public class StudentService {
         loggingService.logGeneralActivity(
                 LogType.STUDENT, LogAction.UPDATE,
                 action + data.getFirstName() + " " + data.getLastName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     /*
@@ -358,21 +330,14 @@ public class StudentService {
     }
 
 
-    public ResponseEntity<?> getGradeStudents(String levelId, String staffId) {
+    public List<StudentsHolder> getGradeStudents(String levelId) {
 
-        SchoolScopeService.Scoped<Staffs> caller = schoolScopeService.caller(staffId);
-        if (caller.failed()) return caller.error();
-        SchoolScopeService.Scoped<Level> found =
-                schoolScopeService.level(caller.value(), levelId, LogType.STUDENT, LogAction.READ);
-        if (found.failed()) return found.error();
-        Level level = found.value();
+        Staffs caller = staffProvider.getStaff();
+        Level level = schoolScopeService.level(caller, levelId);
 
         List<Students> levelStudents = level.getStudents();
         if (levelStudents == null || levelStudents.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.READ, "Class has no students", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Class has no students"
-            ));
+            throw new ConflictException("Class has no students");
         }
 
         List<StudentsHolder> studentsHolders = new ArrayList<>();
@@ -387,67 +352,37 @@ public class StudentService {
         loggingService.logGeneralActivity(
                 LogType.STUDENT, LogAction.READ,
                 "Fetched student: " + level.getLevelName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(studentsHolders);
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return studentsHolders;
     }
 
-    public ResponseEntity<?> promoteStudent(String studentId, String promotionClassId, String semesterId, String staffId) {
+    public void promoteStudent(String studentId, String promotionClassId, String semesterId) {
 
-        SchoolScopeService.Scoped<Staffs> caller = schoolScopeService.caller(staffId);
-        if (caller.failed()) return caller.error();
-        SchoolScopeService.Scoped<Students> scopedStudent =
-                schoolScopeService.student(caller.value(), studentId, LogType.STUDENT, LogAction.UPDATE);
-        if (scopedStudent.failed()) return scopedStudent.error();
+        Staffs caller = staffProvider.getStaff();
+        schoolScopeService.student(caller, studentId);
 
-        Results result = resultsRepository.findByStudent_StudentIdAndSemester_SemesterID(
-                studentId, semesterId
-        ).orElse(null);
-        if (result == null) {
-            loggingService.logGeneralActivity(
-                    LogType.STUDENT, LogAction.UPDATE,
-                    "No reference results found for promotion",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No reference results found for promotion"
-            ));
-        }
+        Results result = resultsRepository.findByStudent_StudentIdAndSemester_SemesterID(studentId, semesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("No reference results found for promotion"));
 
         if (result.getStudent().getStudentStatus() == StudentStatus.GRADUATED) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.UPDATE, "Student has graduated", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Student has graduated and can't be promoted"
-            ));
+            throw new ConflictException("Student has graduated and can't be promoted");
         }
 
         if (!result.isReady()) {
-            loggingService.logGeneralActivity(
-                    LogType.STUDENT, LogAction.UPDATE,
-                    "Student result not complete",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Student result not complete"
-            ));
+            throw new ResourceNotFoundException("Student result not complete");
         }
 
+        // Was 406 before the exception refactor; 409 is the closest exception the handler has.
         if (!result.getSemester().getSemesterName().equals("THIRD_TERM")) {
-            loggingService.logGeneralActivity(
-                    LogType.STUDENT, LogAction.UPDATE,
-                    "Promotions can only be done on Third Terms",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).body(Map.of(
-                    "message", "Promotions can only be done on Third Terms"
-            ));
+            throw new ConflictException("Promotions can only be done on Third Terms");
         }
 
         // The class promoted into must also be one of the caller's school.
         Level promotionClass = promotionClassId == null ? null : levelRepository
-                .findByLevelIDAndInstitution_InstitutionId(promotionClassId, caller.value().getInstitution().getInstitutionId())
+                .findByLevelIDAndInstitution_InstitutionId(promotionClassId, caller.getInstitution().getInstitutionId())
                 .orElse(null);
         if (promotionClass == null) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.UPDATE, "Invalid promotion Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Promotion class Id"
-            ));
+            throw new ResourceNotFoundException("Invalid Promotion class Id");
         }
 
         Students student = result.getStudent();
@@ -461,56 +396,28 @@ public class StudentService {
         loggingService.logGeneralActivity(
                 LogType.STUDENT, LogAction.PROMOTE,
                 "Promoted " + student.getFirstName() + " " + student.getLastName() + " to " + promotionClass.getLevelName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
-    public ResponseEntity<?> repeatStudent(String studentId, String semesterId, String staffId) {
+    public void repeatStudent(String studentId, String semesterId) {
 
-        SchoolScopeService.Scoped<Staffs> caller = schoolScopeService.caller(staffId);
-        if (caller.failed()) return caller.error();
-        SchoolScopeService.Scoped<Students> scopedStudent =
-                schoolScopeService.student(caller.value(), studentId, LogType.STUDENT, LogAction.UPDATE);
-        if (scopedStudent.failed()) return scopedStudent.error();
+        Staffs caller = staffProvider.getStaff();
+        schoolScopeService.student(caller, studentId);
 
-        Results result = resultsRepository.findByStudent_StudentIdAndSemester_SemesterID(
-                studentId, semesterId
-        ).orElse(null);
-        if (result == null) {
-            loggingService.logGeneralActivity(
-                    LogType.STUDENT, LogAction.UPDATE,
-                    "No reference results found for Repetition",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No reference results found for Repetition"
-            ));
-        }
+        Results result = resultsRepository.findByStudent_StudentIdAndSemester_SemesterID(studentId, semesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("No reference results found for Repetition"));
 
         if (result.getStudent().getStudentStatus() == StudentStatus.GRADUATED) {
-            loggingService.logGeneralActivity(LogType.STUDENT, LogAction.UPDATE, "Student has graduated", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Student has graduated and can't repeat a class"
-            ));
+            throw new ConflictException("Student has graduated and can't repeat a class");
         }
 
+        // Was 406 before the exception refactor; 409 is the closest exception the handler has.
         if (!result.getSemester().getSemesterName().equals("THIRD_TERM")) {
-            loggingService.logGeneralActivity(
-                    LogType.STUDENT, LogAction.UPDATE,
-                    "Repetition can only be done on Third Terms",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).body(Map.of(
-                    "message", "Repetition can only be done on Third Terms"
-            ));
+            throw new ConflictException("Repetition can only be done on Third Terms");
         }
 
         if (!result.isReady()) {
-            loggingService.logGeneralActivity(
-                    LogType.STUDENT, LogAction.UPDATE,
-                    "Student result not complete",
-                    staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Student result not complete"
-            ));
+            throw new ResourceNotFoundException("Student result not complete");
         }
 
         result.setPromotionTo("Repeated");
@@ -521,8 +428,7 @@ public class StudentService {
         loggingService.logGeneralActivity(
                 LogType.STUDENT, LogAction.PROMOTE,
                 "Repeated " + result.getStudent().getFirstName() + " " + result.getStudent().getLastName() + " at " + result.getLevel().getLevelName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
 }
