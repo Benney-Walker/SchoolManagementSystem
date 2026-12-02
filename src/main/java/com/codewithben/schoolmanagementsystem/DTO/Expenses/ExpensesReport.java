@@ -1,5 +1,6 @@
 package com.codewithben.schoolmanagementsystem.DTO.Expenses;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -34,4 +35,14 @@ public class ExpensesReport {
     private Integer recordCount;
 
     private String dateOfReport;
+
+    /*
+     * The committed expenses_report template (a399d90) reads the rows as $F{expensesRecords};
+     * the backend calls the list `records`. This read-only alias lets the template fill without
+     * a recompile. Hidden from JSON so `records` isn't serialised twice.
+     */
+    @JsonIgnore
+    public List<ExpensesRecord> getExpensesRecords() {
+        return records;
+    }
 }
