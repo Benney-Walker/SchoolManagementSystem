@@ -99,6 +99,8 @@ com.codewithben.schoolmanagementsystem
 | Platform | `InstitutionService`, `LoggingService`, `CustomUserDetailsService` |
 | Async / comms | `RabbitMQProducer`, `RabbitMQConsumer`, `AsyncService`, `BroadcastService`, `VynfySmsProvider` (`AgooSmsProvider` commented out) |
 
+**Controller / service split.** Services know nothing about HTTP: they get the caller from `AuthenticatedStaffProvider.getStaff()` (never a staff id passed in), throw an `ApiException` subclass when they refuse (see Error Responses), and return the data — a DTO, a list, a number, PDF/PNG bytes — or `void`. Controllers build the response: `ResponseEntity.ok(data)`, `ResponseEntity.ok().build()` for `void`, `PdfResponses.pdf(bytes, nameParts...)` for PDFs. `SchoolScopeService` (`level`, `semester`, `student`) and `ResultAccessService` (`requireViewer`, `level`, `semester`, `subject`, `studentResult`) return the entity or throw 404/403.
+
 ---
 
 ## Domain Model
@@ -191,13 +193,13 @@ Services throw an `ApiException` subclass; `exceptions/GlobalExceptionHandler` t
 | `ConflictException` | 409 |
 | `InternalServerError` | 500 |
 
-Body: `{timestamp, status, error, message, path}`. Bean-validation failures are 400 with `message` **and** `errors` both set to a `{field: message}` map. Bad credentials are 401 `{status, message}`. Any other exception is logged with its stack trace and answered 500 with a generic message. Multipart upload errors are handled by `Utility/UploadExceptionHandler` (413/400). Some services not yet converted still return `ResponseEntity` bodies of the form `{message}`.
+Body: `{timestamp, status, error, message, path}`. Bean-validation failures are 400 with `message` **and** `errors` both set to a `{field: message}` map. Bad credentials are 401 `{status, message}`. Any other exception is logged with its stack trace and answered 500 with a generic message. Multipart upload errors are handled by `Utility/UploadExceptionHandler` (413/400). Every service is converted; there is no 406, 502 or 503 exception, so the old 406 (promote/repeat outside third term) is now 409 and the old 502/503 (branding storage) are now 500.
 
 ---
 
 ## Audit Logging
 
-Every meaningful operation is written to `Logs` through `LoggingService`, described along two axes — **what was touched** (`LogType`) and **what was done** (`LogAction`) — plus a `LogStatus` outcome, the acting staff member, the institution, and a date/time pair. Failed attempts are logged as deliberately as successful ones, so the audit trail shows attempted-but-rejected actions.
+Every meaningful operation is written to `Logs` through `LoggingService`, described along two axes — **what was touched** (`LogType`) and **what was done** (`LogAction`) — plus a `LogStatus` outcome, the acting staff member, the institution, and a date/time pair. Since the exception refactor, requests a service refuses (400/403/404/409) are **not** written as FAILED entries; FAILED is kept for work that fails after it started (a PDF that can't be generated, an SMS send that fails, a branding file that can't be stored, a password-reset refusal).
 
 Login successes and failures are captured by `AuthenticationSuccessListener` / `AuthenticationFailureListener`.
 
@@ -305,7 +307,7 @@ All endpoints below require `Authorization: Bearer <accessToken>` unless noted. 
 | POST | `/v1/new-grading-criteria` | Define a grading band (0–100, lower ≤ upper, no overlap with another band; 400/409 otherwise) |
 | GET | `/v1/load-grading-criteria` | List grading bands |
 | PUT | `/v1/update-grading-criteria` | Update a grading band (same rules) |
-| POST | `/v1/add-new-class` | Create a class/level |
+| POST | `/v1/add-new-class` | Create a class/level (`?gradeName&instructorId`; 409 if the name exists at the school) |
 | GET | `/v1/find-class-info/{levelId}` | Class details |
 | PUT | `/v1/update-class-info` | Update a class |
 | PUT | `/v1/update-staff-info` | Update staff details |
@@ -324,7 +326,7 @@ All endpoints below require `Authorization: Bearer <accessToken>` unless noted. 
 | GET | `/v1/get-timely-logs` | Audit entries within a date range |
 | GET | `/v1/school-profile` | School details printed on reports: `{schoolName, motto, address, hasLogo, hasSignature, uploadsEnabled}` (any staff) |
 | PUT | `/v1/school-profile` | Set motto and address, body `{motto, address}`; empty clears (PRINCIPAL / ADMINISTRATOR) |
-| PUT | `/v1/school-branding/{logo\|signature}` | Upload the logo or principal's signature, multipart field `file`; PNG or JPEG, logo ≤ 1 MB, signature ≤ 512 KB, stored as PNG ≤ 600 px (PRINCIPAL / ADMINISTRATOR; 503 if storage isn't configured) |
+| PUT | `/v1/school-branding/{logo\|signature}` | Upload the logo or principal's signature, multipart field `file`; PNG or JPEG, logo ≤ 1 MB, signature ≤ 512 KB, stored as PNG ≤ 600 px (PRINCIPAL / ADMINISTRATOR; 500 "File storage is not configured" if storage isn't configured) |
 | DELETE | `/v1/school-branding/{logo\|signature}` | Remove the logo or signature (PRINCIPAL / ADMINISTRATOR) |
 | GET | `/v1/school-branding/{logo\|signature}` | The stored image as PNG for previews; 404 if none (any staff) |
 
@@ -335,13 +337,13 @@ All endpoints below require `Authorization: Bearer <accessToken>` unless noted. 
 | GET | `/v1/total-staffs` · `/v1/total-teaching-staffs` | Headcount metrics |
 | GET | `/v1/staff-list` · `/v1/load-staffs-info` | Staff listings |
 | GET | `/v1/find-staff-by-id/{instructorId}` | One staff member |
-| POST | `/v1/add-new-staff` | Enroll a staff member |
+| POST | `/v1/add-new-staff` | Enroll a staff member; returns the new staff id |
 | GET | `/v1/load-class-info` | Classes for the signed-in teacher |
 | GET | `/v1/load-levels` · `/v1/load-classes` | Class/level reference data |
 | GET | `/v1/load-semesters` | Term reference data |
 | GET | `/v1/load-subjects/{levelId}` | Subjects for a class |
 | GET | `/v1/view-class-results` | Class results |
-| GET | `/v1/report-card` · `/v1/view-sba` · `/v1/view-master-sheet` | Report previews |
+| GET | `/v1/report-card` · `/v1/view-sba` · `/v1/view-master-sheet` | Report previews (results views and result PDFs: every role except ACCOUNTANT, 403 otherwise) |
 | GET | `/v1/conduct-records` | Conduct for a student/term |
 | PUT | `/v1/save-conduct-record` | Save conduct ratings |
 
@@ -362,8 +364,8 @@ All endpoints below require `Authorization: Bearer <accessToken>` unless noted. 
 | GET | `/v1/attendance-records` | Attendance history |
 | GET | `/v1/dates-marked/{levelId}/{semesterId}` | Dates already marked |
 | GET | `/v1/absent-students` | Today's absentees |
-| PUT | `/v1/promote-student` | Promote to the next class (409 for graduates) |
-| PUT | `/v1/repeat-student` | Repeat the current class (409 for graduates) |
+| PUT | `/v1/promote-student` | Promote to the next class (409 for graduates and outside third term) |
+| PUT | `/v1/repeat-student` | Repeat the current class (409 for graduates and outside third term) |
 | GET | `/v3/generate-report-card` | Student report card (PDF) |
 
 Endpoints that take a student, class or term id check it against the caller's school (`SchoolScopeService`, or a comparison with the caller's institution after a `LookUpService` lookup); another school's record is answered 404 or 403 (403 on `add-new-student`, `reset-staff-password`, the report-card preview and the four result PDFs).
@@ -378,7 +380,7 @@ Endpoints that take a student, class or term id check it against the caller's sc
 | POST | `/v1/add-fees-payment` | Record a payment |
 | GET | `/v1/fetch-payment-records` | Payment history for a student |
 | PUT | `/v1/update-payment-details` | Amend a payment (own school, not deleted; totals recomputed from the remaining payments) |
-| DELETE | `/v1/delete-payment-record/{transactionId}?reason=` | Remove a payment entered by mistake. ACCOUNTANT only, current term only, `reason` required (3–255 characters). Soft delete (`deletedAt`/`deletedBy`/`deletionReason`); the fee record's paid and balance are recomputed. Returns `{message, amountPaid, balance}` |
+| DELETE | `/v1/delete-payment-record/{transactionId}?reason=` | Remove a payment entered by mistake. ACCOUNTANT only, current term only, `reason` required (3–255 characters). Soft delete (`deletedAt`/`deletedBy`/`deletionReason`); the fee record's paid and balance are recomputed. Empty 200; 400 without a valid reason, 403 for another role or a past term's payment |
 | GET | `/v1/search-fees-report` | Student fee position |
 | GET | `/v1/fetch-grade-fees-report/{levelId}/{semesterId}` | Class fee report |
 | GET | `/v1/class-summary-fees` | Per-class collection summary for the current term (active students only; 404 if no current term) |
@@ -390,7 +392,7 @@ Endpoints that take a student, class or term id check it against the caller's sc
 | PUT | `/v1/update-expense-record` | Amend an expense |
 | DELETE | `/v1/delete-expenses/{expensesId}` | Delete an expense (soft delete: the row keeps `deletedAt`/`deletedBy` and is left out of lists, totals and reports) |
 | GET | `/v1/generate-expenses-report/{semesterId}` | Expenses report (PDF), caller's school only |
-| POST | `/v1/add-special-fee` | Create a special fee across classes |
+| POST | `/v1/add-special-fee` | Create a special fee across classes; `{message}` says which classes already had it; an unknown class id saves nothing (409) |
 | GET | `/v1/load-special-fees/{paymentType}` | Special fees by type |
 | PUT | `/v1/update-special-fee` | Amend a special fee |
 
@@ -398,7 +400,7 @@ Endpoints that take a student, class or term id check it against the caller's sc
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/v1/broadcast-sms` | Send a bulk SMS to a targeted audience |
+| POST | `/v1/broadcast-sms` | Send a bulk SMS to a targeted audience (201; 404 when the audience has no recipients) |
 | POST | `/v1/broadcast-email` | Reserved — not implemented yet |
 
 ---
@@ -413,7 +415,7 @@ PDFs are generated server-side and streamed to the client as bytes.
 | SBA report | JasperReports | `reports/sba_report.jrxml` |
 | Master score sheet | OpenPDF (`PdfGenerationService`) | built in code; columns follow the class's subjects |
 | Class report cards (batch) | JasperReports | `reports/student_report_card.jrxml`, one page per student |
-| Expenses report | JasperReports | `reports/expenses_report.jasper` (**template not yet committed**) |
+| Expenses report | JasperReports | `reports/expenses_report.jrxml` (committed in `a399d90`; it reads the rows as `expensesRecords`, which `ExpensesReport` provides as an alias of `records`) |
 
 Report cards combine subject scores, computed class/exam splits, grading-band interpretation, conduct ratings, attendance totals and promotion status.
 
@@ -423,11 +425,11 @@ Report cards combine subject scores, computed class/exam splits, grading-band in
 
 > The runtime image installs `libfreetype6`, `fontconfig` and `fonts-dejavu` — JasperReports needs real fonts present or PDF generation fails on a slim container.
 
-**Fonts.** Every PDF uses **DejaVu Sans Condensed**, embedded with Unicode encoding, from the `jasperreports-fonts` dependency. The templates set it through a default style; the master sheet loads the same files. The built-in PDF fonts (Helvetica, Times) cover Latin-1 only, so Akan letters (Ɛ ɛ Ɔ ɔ) and ₵ would print blank. Conduct ticks are `\u2714` (✔). Don't use `pdfFontName`: it's ignored when a font extension is active.
+**Fonts.** Every PDF uses **DejaVu Sans Condensed**, embedded with Unicode encoding, from the `jasperreports-fonts` dependency. The templates set it through a default style; the master sheet loads the same files. The built-in PDF fonts (Helvetica, Times) cover Latin-1 only, so Akan letters (Ɛ ɛ Ɔ ɔ) and ₵ would print blank. Conduct ticks are `\u2714` (✔). Don't use `pdfFontName`: it's ignored for fields whose font comes from a font extension. (The templates compiled in `a399d90` lost the DejaVu default style and use `pdfFontName` again, so Akan letters and ₵ print blank until they are fixed and recompiled.)
 
 **Template check at startup.** `JasperReportService.verifyTemplates` loads every `.jasper` when the app starts and logs an ERROR for a missing template, a branding parameter the template doesn't declare (a `.jasper` not recompiled after its `.jrxml` changed), or a field the data bean doesn't have. Check the startup log after every template change.
 
-**Responses.** All report PDFs go through `PdfResponses.pdf`: `Content-Disposition: inline` with a file name built from the parts passed in (e.g. `Basic-6-First-Term-2026-2027-master-sheet.pdf`; `report.pdf` when none are passed, which is currently the case for the report card, class report, SBA and master sheet endpoints) and `Cache-Control: no-store` (report cards and expenses carry personal and financial data). A PDF that fails to generate is logged and answered with a 500 error body.
+**Responses.** All report PDFs go through `PdfResponses.pdf`: `Content-Disposition: inline` with a file name built from the parts passed in (e.g. `Basic-6-First-Term-2026-2027-master-sheet.pdf`; `report.pdf` when none are passed, which is currently the case for the report card, class report, SBA and master sheet endpoints; the expenses report is `expenses-<termId>.pdf`) and `Cache-Control: no-store` (report cards and expenses carry personal and financial data). A PDF that fails to generate is logged and answered with a 500 error body.
 
 | Report | Data passed to the template |
 |---|---|
