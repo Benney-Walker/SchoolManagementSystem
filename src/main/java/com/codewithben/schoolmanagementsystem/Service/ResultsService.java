@@ -43,6 +43,7 @@ public class ResultsService {
     public GenerateStudentResult viewStudentResult(String studentId, String semesterId) {
 
         Staffs caller = staffProvider.getStaff();
+        resultAccess.requireViewer(caller);
 
         Results studentResult = lookUpService.getResultDetails(studentId, semesterId);
 

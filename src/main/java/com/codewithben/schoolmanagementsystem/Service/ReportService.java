@@ -46,9 +46,12 @@ public class ReportService {
 
     private final AttendanceService attendanceService;
 
+    private final ResultAccessService resultAccess;
+
     public byte[] generateStudentReport(String studentId, String semesterId) {
 
         Staffs caller = staffProvider.getStaff();
+        resultAccess.requireViewer(caller);
 
         Results studentResult = lookUpService.getResultDetails(studentId, semesterId);
 
@@ -86,6 +89,7 @@ public class ReportService {
 
     public byte[] generateClassBulkReport(String levelId, String semesterId) {
         Staffs caller = staffProvider.getStaff();
+        resultAccess.requireViewer(caller);
 
         Level level = lookUpService.getLevelDetails(levelId);
 
@@ -149,6 +153,7 @@ public class ReportService {
 
     public byte[] generateSbaReport(String levelId, String semesterId, String subjectId) {
         Staffs caller = staffProvider.getStaff();
+        resultAccess.requireViewer(caller);
 
         Level level = lookUpService.getLevelDetails(levelId);
 
@@ -197,6 +202,7 @@ public class ReportService {
     public byte[] generateMasterScoreSheet(String levelId, String semesterId) {
 
         Staffs caller = staffProvider.getStaff();
+        resultAccess.requireViewer(caller);
 
         List<Results> resultsList = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterID(levelId, semesterId);
