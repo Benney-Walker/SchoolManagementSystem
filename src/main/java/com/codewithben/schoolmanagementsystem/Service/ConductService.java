@@ -19,14 +19,16 @@ import com.codewithben.schoolmanagementsystem.Repository.ConductRepository;
 import com.codewithben.schoolmanagementsystem.Repository.LevelRepository;
 import com.codewithben.schoolmanagementsystem.Repository.ResultsRepository;
 import com.codewithben.schoolmanagementsystem.Repository.SemesterRepository;
-import com.codewithben.schoolmanagementsystem.Repository.StaffsRepository;
 import com.codewithben.schoolmanagementsystem.Repository.StudentsRepository;
+import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import com.codewithben.schoolmanagementsystem.Utility.ConductRules;
+import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
+import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
+import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -35,7 +37,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -66,7 +67,7 @@ public class ConductService {
 
     private final SemesterRepository semesterRepository;
 
-    private final StaffsRepository staffsRepository;
+    private final AuthenticatedStaffProvider staffProvider;
 
     private final StudentsRepository studentsRepository;
 
@@ -79,33 +80,20 @@ public class ConductService {
      * too. A row without a saved record has blank ratings and saved=false; it used to show
      * GOOD everywhere, which looked saved while the report card still refused the student.
      */
-    public ResponseEntity<?> getStudentsConduct(String levelId, String semesterId, String staffId) {
+    public List<StudentConductRecord> getStudentsConduct(String levelId, String semesterId) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null || staff.getInstitution() == null) {
-            return sessionExpired();
-        }
+        Staffs staff = staffProvider.getStaff();
         String institutionId = staff.getInstitution().getInstitutionId();
 
-        Level level = levelRepository.findByLevelIDAndInstitution_InstitutionId(levelId, institutionId).orElse(null);
-        if (level == null) {
-            loggingService.logGeneralActivity(LogType.CONDUCT, LogAction.READ, "Invalid class Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid class Id"
-            ));
-        }
+        Level level = levelRepository.findByLevelIDAndInstitution_InstitutionId(levelId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid class Id"));
 
         Semester semester = semesterRepository.findBySemesterID(semesterId).orElse(null);
         if (semester == null || !sameSchool(staff, semester.getInstitution())) {
-            loggingService.logGeneralActivity(LogType.CONDUCT, LogAction.READ, "Invalid semester Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid semester Id"
-            ));
+            throw new ResourceNotFoundException("Invalid semester Id");
         }
 
-        if (!canRecordConduct(staff)) {
-            return forbidden(staffId, LogAction.READ);
-        }
+        requireConductRole(staff);
 
         List<StudentConductRecord> conductList = new ArrayList<>();
         Set<String> listed = new HashSet<>();
@@ -130,7 +118,7 @@ public class ConductService {
         conductList.sort(Comparator.comparing(
                 (StudentConductRecord record) -> nullToEmpty(record.getStudentName()).toLowerCase(Locale.ROOT)));
 
-        return ResponseEntity.ok(conductList);
+        return conductList;
     }
 
     /*
@@ -144,32 +132,21 @@ public class ConductService {
      * - If the student has no result for the term yet, one is created (ACTIVE students in a
      *   class only), the same way saving scores does. It used to be a 404 that never cleared.
      */
-    public ResponseEntity<?> saveStudentConducts(String staffId, StudentConductRecord record) {
+    public void saveStudentConducts(StudentConductRecord record) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null || staff.getInstitution() == null) {
-            return sessionExpired();
-        }
-        if (!canRecordConduct(staff)) {
-            return forbidden(staffId, LogAction.UPDATE);
-        }
+        Staffs staff = staffProvider.getStaff();
+        requireConductRole(staff);
 
+        // The first problem names its field (e.g. "punctual must be one of ..."); the list of
+        // every field error is no longer sent (the exception body carries one message).
         List<ConductRules.FieldError> errors = ConductRules.validate(record);
         if (!errors.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.CONDUCT, LogAction.UPDATE,
-                    "Rejected conduct record: " + errors.getFirst().message(), staffId, LogStatus.FAILED);
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", errors.getFirst().message(),
-                    "errors", errors
-            ));
+            throw new BadRequestException(errors.getFirst().message());
         }
 
         Semester semester = semesterRepository.findBySemesterID(record.getSemesterId()).orElse(null);
         if (semester == null || !sameSchool(staff, semester.getInstitution())) {
-            loggingService.logGeneralActivity(LogType.CONDUCT, LogAction.UPDATE, "Invalid semester Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid term Id"
-            ));
+            throw new ResourceNotFoundException("Invalid term Id");
         }
 
         // A list lookup, so a duplicated result row (possible from concurrent score saves)
@@ -185,18 +162,14 @@ public class ConductService {
         if (result == null) {
             Students student = studentsRepository.findByStudentId(record.getStudentId()).orElse(null);
             if (student == null || !sameSchool(staff, student.getInstitution())) {
-                return studentNotFound(staffId);
+                throw new ResourceNotFoundException("Student not found");
             }
             if (student.getStudentStatus() != StudentStatus.ACTIVE || student.getLevel() == null) {
-                loggingService.logGeneralActivity(LogType.CONDUCT, LogAction.UPDATE,
-                        "Conduct refused, student not active: " + student.getStudentId(), staffId, LogStatus.FAILED);
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                        "message", "This student is not active, so no conduct can be recorded for this term"
-                ));
+                throw new ConflictException("This student is not active, so no conduct can be recorded for this term");
             }
             result = newResult(student, semester, staff);
         } else if (result.getStudent() == null || !sameSchool(staff, result.getStudent().getInstitution())) {
-            return studentNotFound(staffId);
+            throw new ResourceNotFoundException("Student not found");
         }
 
         Conduct conduct = result.getConduct();
@@ -221,16 +194,13 @@ public class ConductService {
             // One conduct per result (unique key): another device created it at the same moment.
             log.warn("Conduct for student {} term {} was created concurrently", record.getStudentId(),
                     semester.getSemesterID(), e);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "This conduct record was just saved from another device. Reload and try again"
-            ));
+            throw new ConflictException("This conduct record was just saved from another device. Reload and try again");
         }
 
         loggingService.logGeneralActivity(LogType.CONDUCT, creating ? LogAction.CREATE : LogAction.UPDATE,
                 (creating ? "Added" : "Updated") + " conduct record for " + record.getStudentId()
                         + " (" + result.getStudent().getFirstName() + " " + result.getStudent().getLastName() + ")",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                staff.getStaffId(), LogStatus.SUCCESS);
     }
 
     private StudentConductRecord toRecord(Students student, String semesterId, Conduct conduct) {
@@ -287,23 +257,9 @@ public class ConductService {
                 .anyMatch(CONDUCT_ROLES::contains);
     }
 
-    private ResponseEntity<?> forbidden(String staffId, LogAction action) {
-        loggingService.logGeneralActivity(LogType.CONDUCT, action, "Not allowed to record conduct", staffId, LogStatus.FAILED);
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                "message", "You are not allowed to record conduct"
-        ));
-    }
-
-    private ResponseEntity<?> studentNotFound(String staffId) {
-        loggingService.logGeneralActivity(LogType.CONDUCT, LogAction.UPDATE, "Student not found", staffId, LogStatus.FAILED);
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                "message", "Student not found"
-        ));
-    }
-
-    private static ResponseEntity<?> sessionExpired() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                "message", "Session expired. Login again"
-        ));
+    private static void requireConductRole(Staffs staff) {
+        if (!canRecordConduct(staff)) {
+            throw new ForbiddenException("You are not allowed to record conduct");
+        }
     }
 }

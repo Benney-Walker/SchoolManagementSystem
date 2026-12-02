@@ -87,9 +87,7 @@ public class StaffController {
     public ResponseEntity<?> viewClassSemesterResults(@RequestParam String levelId,
                                                       @RequestParam String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return resultsService.viewClassSemesterReport(levelId, semesterId, staffId);
+        return ResponseEntity.ok(resultsService.viewClassSemesterReport(levelId, semesterId));
     }
 
     @GetMapping("/v1/report-card")
@@ -104,18 +102,14 @@ public class StaffController {
                                      @RequestParam String subjectId,
                                      @RequestParam String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return resultsService.viewSba(staffId, classId, semesterId, subjectId);
+        return ResponseEntity.ok(resultsService.viewSba(classId, semesterId, subjectId));
     }
 
     @GetMapping("/v1/view-master-sheet")
     public ResponseEntity<?> viewMasterSheet(@RequestParam String levelId,
                                              @RequestParam String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return resultsService.viewMasterScoreSheet(levelId, semesterId, staffId);
+        return ResponseEntity.ok(resultsService.viewMasterScoreSheet(levelId, semesterId));
     }
 
     @GetMapping("/v1/load-semesters")
@@ -172,16 +166,13 @@ public class StaffController {
     public ResponseEntity<?> getStudentsConduct(@RequestParam String levelId,
                                                 @RequestParam String semesterId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return conductService.getStudentsConduct(levelId, semesterId, staffId);
+        return ResponseEntity.ok(conductService.getStudentsConduct(levelId, semesterId));
     }
 
     @PutMapping("/v1/save-conduct-record")
     public ResponseEntity<?> saveStudentConduct(@Valid @RequestBody StudentConductRecord record) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return conductService.saveStudentConducts(staffId, record);
+        conductService.saveStudentConducts(record);
+        return ResponseEntity.ok().build();
     }
 }

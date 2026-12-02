@@ -15,8 +15,6 @@ import com.codewithben.schoolmanagementsystem.Utility.UtilityClass;
 import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
 import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -75,32 +73,19 @@ public class ResultsService {
         return result;
     }
 
-    public ResponseEntity<?> viewClassSemesterReport(String levelId, String semesterId, String staffId) {
+    public List<ViewClassSemesterReport> viewClassSemesterReport(String levelId, String semesterId) {
 
-        ResultAccessService.Lookup<Staffs> viewer = resultAccess.viewer(staffId, LogType.RESULT);
-        if (viewer.failed()) {
-            return viewer.error();
-        }
-        ResultAccessService.Lookup<Level> levelLookup = resultAccess.level(viewer.value(), levelId, LogType.RESULT);
-        if (levelLookup.failed()) {
-            return levelLookup.error();
-        }
-        Level level = levelLookup.value();
-        ResultAccessService.Lookup<Semester> semesterLookup = resultAccess.semester(viewer.value(), semesterId, LogType.RESULT);
-        if (semesterLookup.failed()) {
-            return semesterLookup.error();
-        }
-        Semester semester = semesterLookup.value();
+        Staffs caller = staffProvider.getStaff();
+        resultAccess.requireViewer(caller);
+        Level level = resultAccess.level(caller, levelId);
+        Semester semester = resultAccess.semester(caller, semesterId);
 
         List<ViewClassSemesterReport> viewClassSemesterReports = new ArrayList<>();
 
         List<Results> studentResults = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterIDOrderByTotalScoreDesc(levelId, semesterId);
         if (studentResults == null || studentResults.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.RESULT, LogAction.READ, "No Results Found for this criteria", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No Results Found for this criteria"
-            ));
+            throw new ResourceNotFoundException("No Results Found for this criteria");
         }
 
         for (Results result : studentResults) {
@@ -155,38 +140,23 @@ public class ResultsService {
         loggingService.logGeneralActivity(
                 LogType.RESULT, LogAction.READ,
                 "Fetched " + level.getLevelName() + "'s terminal report",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(viewClassSemesterReports);
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return viewClassSemesterReports;
     }
 
-    public ResponseEntity<?> viewSba(String staffId, String levelId, String semesterId, String subjectId) {
-        ResultAccessService.Lookup<Staffs> viewer = resultAccess.viewer(staffId, LogType.RESULT);
-        if (viewer.failed()) {
-            return viewer.error();
-        }
-        ResultAccessService.Lookup<Level> levelLookup = resultAccess.level(viewer.value(), levelId, LogType.RESULT);
-        if (levelLookup.failed()) {
-            return levelLookup.error();
-        }
-        ResultAccessService.Lookup<Semester> semesterLookup = resultAccess.semester(viewer.value(), semesterId, LogType.RESULT);
-        if (semesterLookup.failed()) {
-            return semesterLookup.error();
-        }
+    public List<SbaRecords> viewSba(String levelId, String semesterId, String subjectId) {
+
+        Staffs caller = staffProvider.getStaff();
+        resultAccess.requireViewer(caller);
+        Level level = resultAccess.level(caller, levelId);
+        resultAccess.semester(caller, semesterId);
         // The subject must belong to this class (and so to the caller's school).
-        ResultAccessService.Lookup<Subjects> subjectLookup =
-                resultAccess.subject(viewer.value(), subjectId, levelLookup.value(), LogType.RESULT);
-        if (subjectLookup.failed()) {
-            return subjectLookup.error();
-        }
-        Subjects subject = subjectLookup.value();
+        Subjects subject = resultAccess.subject(subjectId, level);
 
         List<Results> resultsList = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterID(levelId, semesterId);
         if (resultsList == null || resultsList.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.RESULT, LogAction.READ,"No records found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records found"
-            ));
+            throw new ResourceNotFoundException("No records found");
         }
 
         /*if (!utilityClass.isClassResultsComplete(resultsList)) {
@@ -203,33 +173,21 @@ public class ResultsService {
         loggingService.logGeneralActivity(
                 LogType.RESULT, LogAction.READ,
                 "Fetched sba records for " + subject.getSubjectName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(sbaRecords);
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return sbaRecords;
     }
 
-    public ResponseEntity<?> viewMasterScoreSheet(String levelId, String semesterId, String staffId) {
+    public MasterScoreSheet viewMasterScoreSheet(String levelId, String semesterId) {
 
-        // The class and term were not checked at all before.
-        ResultAccessService.Lookup<Staffs> viewer = resultAccess.viewer(staffId, LogType.RESULT);
-        if (viewer.failed()) {
-            return viewer.error();
-        }
-        ResultAccessService.Lookup<Level> levelLookup = resultAccess.level(viewer.value(), levelId, LogType.RESULT);
-        if (levelLookup.failed()) {
-            return levelLookup.error();
-        }
-        ResultAccessService.Lookup<Semester> semesterLookup = resultAccess.semester(viewer.value(), semesterId, LogType.RESULT);
-        if (semesterLookup.failed()) {
-            return semesterLookup.error();
-        }
+        Staffs caller = staffProvider.getStaff();
+        resultAccess.requireViewer(caller);
+        resultAccess.level(caller, levelId);
+        resultAccess.semester(caller, semesterId);
 
         List<Results> resultsList = resultsRepository
                 .findByLevel_LevelIDAndSemester_SemesterID(levelId, semesterId);
         if (resultsList == null || resultsList.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.RESULT, LogAction.READ,"No records found", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "No records found"
-            ));
+            throw new ResourceNotFoundException("No records found");
         }
 
         /*if (!utilityClass.isClassResultsComplete(resultsList)) {
@@ -247,8 +205,8 @@ public class ResultsService {
         loggingService.logGeneralActivity(
                 LogType.RESULT, LogAction.READ,
                 "Fetched master score records for " + className,
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(masterScoreSheet);
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return masterScoreSheet;
     }
 
     /*===============================================
