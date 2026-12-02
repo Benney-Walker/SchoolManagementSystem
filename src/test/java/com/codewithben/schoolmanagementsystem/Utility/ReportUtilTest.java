@@ -1,4 +1,4 @@
-package com.codewithben.schoolmanagementsystem.Service;
+package com.codewithben.schoolmanagementsystem.Utility;
 
 import com.codewithben.schoolmanagementsystem.Entity.Level;
 import com.codewithben.schoolmanagementsystem.Entity.Results;
@@ -11,7 +11,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class ReportCardServiceTest {
+class ReportUtilTest {
 
     private static Subjects subject(String id, String name) {
         Subjects subject = new Subjects();
@@ -44,14 +44,14 @@ class ReportCardServiceTest {
 
         Results result = result(List.of(maths, science, english), List.of(score(maths, 70.0)));
 
-        assertEquals(List.of("English", "Science"), ReportCardService.missingSubjects(result));
+        assertEquals(List.of("English", "Science"), ReportUtil.missingSubjects(result));
     }
 
     @Test
     void aScoreWithoutATotalStillCountsAsMissing() {
         Subjects maths = subject("M", "Maths");
 
-        assertEquals(List.of("Maths"), ReportCardService.missingSubjects(result(List.of(maths), List.of(score(maths, null)))));
+        assertEquals(List.of("Maths"), ReportUtil.missingSubjects(result(List.of(maths), List.of(score(maths, null)))));
     }
 
     @Test
@@ -60,12 +60,12 @@ class ReportCardServiceTest {
         Subjects removed = subject("X", "Old subject");
 
         // A score for a subject the class no longer has doesn't matter.
-        assertTrue(ReportCardService.missingSubjects(
+        assertTrue(ReportUtil.missingSubjects(
                 result(List.of(maths), List.of(score(maths, 70.0), score(removed, 50.0)))).isEmpty());
     }
 
     @Test
     void classWithoutSubjectsBlocksNothing() {
-        assertTrue(ReportCardService.missingSubjects(result(List.of(), List.of())).isEmpty());
+        assertTrue(ReportUtil.missingSubjects(result(List.of(), List.of())).isEmpty());
     }
 }

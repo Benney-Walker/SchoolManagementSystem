@@ -1,5 +1,7 @@
 package com.codewithben.schoolmanagementsystem.Utility;
 
+import com.codewithben.schoolmanagementsystem.DTO.Result.ComputedScores;
+import com.codewithben.schoolmanagementsystem.DTO.Result.ScoreFieldErrors;
 import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
 import org.junit.jupiter.api.Test;
 
@@ -26,40 +28,40 @@ class ScoreRulesTest {
         row.setClassScore("50");            // whatever the client sends is ignored
         row.setCalculatedExamScore("50");
 
-        ScoreRules.ComputedScores computed = ScoreRules.compute(row);
+        ComputedScores computed = ScoreRules.compute(row);
 
-        assertEquals(42.5, computed.classScore());          // (25+27+18+15)/2
-        assertEquals(37.5, computed.calculatedExamScore()); // 75/2
-        assertEquals(80.0, computed.total());
+        assertEquals(42.5, computed.getClassScore());          // (25+27+18+15)/2
+        assertEquals(37.5, computed.getCalculatedExamScore()); // 75/2
+        assertEquals(80.0, computed.getTotal());
     }
 
     @Test
     void decimalMarksAreAcceptedAndTotalsCarryNoFloatingPointNoise() {
-        ScoreRules.ComputedScores computed = ScoreRules.compute(row("12.5", "0.1", "0.2", "0", "0.4"));
+        ComputedScores computed = ScoreRules.compute(row("12.5", "0.1", "0.2", "0", "0.4"));
 
-        assertEquals(6.4, computed.classScore());
-        assertEquals(0.2, computed.calculatedExamScore());
-        assertEquals(6.6, computed.total());
+        assertEquals(6.4, computed.getClassScore());
+        assertEquals(0.2, computed.getCalculatedExamScore());
+        assertEquals(6.6, computed.getTotal());
         assertTrue(ScoreRules.validate(row("12.5", "0.1", "0.2", "0", "0.4")).isEmpty());
     }
 
     @Test
     void maximumMarksGiveOneHundred() {
         assertTrue(ScoreRules.validate(row("30", "30", "20", "20", "100")).isEmpty());
-        assertEquals(100.0, ScoreRules.compute(row("30", "30", "20", "20", "100")).total());
+        assertEquals(100.0, ScoreRules.compute(row("30", "30", "20", "20", "100")).getTotal());
     }
 
     @Test
     void outOfRangeMissingOrNonNumericMarksAreReportedPerField() {
-        List<ScoreRules.FieldError> errors = ScoreRules.validate(row("31", "-1", null, "abc", "100.5"));
+        List<ScoreFieldErrors> errors = ScoreRules.validate(row("31", "-1", null, "abc", "100.5"));
 
         assertEquals(5, errors.size());
-        assertEquals("Class test 1 score must be between 0 and 30", errors.get(0).message());
-        assertEquals("classTest2Score", errors.get(1).field());
-        assertEquals("Group work score is required", errors.get(2).message());
-        assertEquals("Project score must be a number", errors.get(3).message());
-        assertEquals("Exam score must be between 0 and 100", errors.get(4).message());
-        assertEquals("STD100200", errors.get(0).studentId());
+        assertEquals("Class test 1 score must be between 0 and 30", errors.get(0).getMessage());
+        assertEquals("classTest2Score", errors.get(1).getField());
+        assertEquals("Group work score is required", errors.get(2).getMessage());
+        assertEquals("Project score must be a number", errors.get(3).getMessage());
+        assertEquals("Exam score must be between 0 and 100", errors.get(4).getMessage());
+        assertEquals("STD100200", errors.get(0).getStudentId());
     }
 
     @Test
@@ -72,7 +74,7 @@ class ScoreRulesTest {
         StudentsScoresTable row = row("1", "1", "1", "1", "1");
         row.setStudentId(" ");
 
-        assertEquals("studentId", ScoreRules.validate(row).getFirst().field());
+        assertEquals("studentId", ScoreRules.validate(row).getFirst().getField());
         assertEquals(1, ScoreRules.validate(null).size());
     }
 }

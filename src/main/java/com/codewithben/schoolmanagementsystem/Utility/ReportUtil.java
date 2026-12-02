@@ -40,8 +40,8 @@ public final class ReportUtil {
         return null;
     }
 
-    /** Names of the class's current subjects the student has no score for, alphabetically. */
-    private static List<String> missingSubjects(Results result) {
+    /** Names of the class's current subjects the student has no score for, alphabetically. Package-private for ReportUtilTest. */
+    static List<String> missingSubjects(Results result) {
         Level level = result.getLevel();
         if (level == null || level.getSubjects() == null || level.getSubjects().isEmpty()) {
             return List.of();
