@@ -19,15 +19,12 @@ import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundExcepti
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 @Slf4j
@@ -84,19 +81,13 @@ public class ClassService {
         throw new ConflictException("Class or Grade already exist");
     }
 
-    public ResponseEntity<?> loadClassesForCache(String staffId) {
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            log.error("Could not find staff {}", staffId);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-        }
+    public List<LevelCaching> loadClassesForCache() {
+
+        Staffs staff = staffProvider.getStaff();
 
         List<Level> levels = staff.getInstitution().getLevel();
         if (levels == null || levels.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.READ, "Institution has no class yet", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Institution has no class yet"
-            ));
+            throw new ConflictException("Institution has no class yet");
         }
 
         List<LevelCaching> classesList = new ArrayList<>();
@@ -111,25 +102,17 @@ public class ClassService {
             classesList.add(levelCaching);
         }
 
-        loggingService.logGeneralActivity(LogType.CLASS, LogAction.READ, "Successfully fetch classes", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(classesList);
+        loggingService.logGeneralActivity(LogType.CLASS, LogAction.READ, "Successfully fetch classes", staff.getStaffId(), LogStatus.SUCCESS);
+        return classesList;
     }
 
-    public ResponseEntity<?> loadSemesterCaching(String staffId) {
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.TERM, LogAction.READ, "Could not load terms", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Server Error! Contact developer"
-            ));
-        }
+    public List<SemesterCaching> loadSemesterCaching() {
+
+        Staffs staff = staffProvider.getStaff();
 
         List<Semester> semesters = staff.getInstitution().getSemester();
         if (semesters == null || semesters.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.TERM, LogAction.READ, "Institution has no terms added", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Institution has no terms added"
-            ));
+            throw new ConflictException("Institution has no terms added");
         }
 
         //Retrieve semesters
@@ -143,8 +126,8 @@ public class ClassService {
             semesterList.add(semesterCaching);
         }
 
-        loggingService.logGeneralActivity(LogType.TERM, LogAction.READ, "Successfully fetched terms", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(semesterList);
+        loggingService.logGeneralActivity(LogType.TERM, LogAction.READ, "Successfully fetched terms", staff.getStaffId(), LogStatus.SUCCESS);
+        return semesterList;
     }
 
     public void addNewSemester(AddNewSemester request) {
@@ -179,21 +162,13 @@ public class ClassService {
                 caller.getStaffId(), LogStatus.SUCCESS);
     }
 
-    public ResponseEntity<?> loadClassInfo(String staffId) {
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.READ, "Could not load staff class information", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                    "message", "Server Error! Contact developer"
-            ));
-        }
+    public GradeInformation loadClassInfo() {
+
+        Staffs staff = staffProvider.getStaff();
 
         List<Level> levels = staff.getLevel();
         if (levels == null || levels.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.CLASS, LogAction.READ, "No class is assigned to your account", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "No class is assigned to your account"
-            ));
+            throw new ConflictException("No class is assigned to your account");
         }
 
         int classSize = UtilityClass.getActiveStudents(levels.getFirst().getStudents()).size();
@@ -207,8 +182,8 @@ public class ClassService {
                 LogType.CLASS,
                 LogAction.READ,
                 "Successfully loaded class information",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(gradesInformation);
+                staff.getStaffId(), LogStatus.SUCCESS);
+        return gradesInformation;
     }
 
     public ClassInfo findClassInfo(String levelId) {
@@ -284,22 +259,16 @@ public class ClassService {
         );
     }
 
-    public ResponseEntity<?> getClassSubjects(String levelId, String staffId) {
+    public List<SubjectsHolder> getClassSubjects(String levelId) {
 
-        Level level = levelRepository.findByLevelID(levelId).orElse(null);
-        if (level == null) {
-            loggingService.logGeneralActivity(LogType.SUBJECT, LogAction.READ, "Could not load subjects", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Server error! Contact developer"
-            ));
-        }
+        Staffs caller = staffProvider.getStaff();
+
+        Level level = levelRepository.findByLevelID(levelId)
+                .orElseThrow(() -> new ResourceNotFoundException("Class or Grade not found"));
 
         List<Subjects> subjects = level.getSubjects();
         if (subjects == null || subjects.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.SUBJECT, LogAction.READ, "Class has no subjects", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Class has no subjects"
-            ));
+            throw new ResourceNotFoundException("Class has no subjects");
         }
 
         List<SubjectsHolder> subjectsHolders = new ArrayList<>();
@@ -311,9 +280,9 @@ public class ClassService {
             subjectsHolders.add(sub);
         }
         loggingService.logGeneralActivity(
-                LogType.SUBJECT, LogAction.READ, "Successfully fetched subjects for " + level.getLevelName(), staffId, LogStatus.SUCCESS
+                LogType.SUBJECT, LogAction.READ, "Successfully fetched subjects for " + level.getLevelName(), caller.getStaffId(), LogStatus.SUCCESS
         );
-        return ResponseEntity.ok(subjectsHolders);
+        return subjectsHolders;
     }
 
 }

@@ -3,14 +3,11 @@ package com.codewithben.schoolmanagementsystem.Controller;
 import com.codewithben.schoolmanagementsystem.DTO.Conduct.StudentConductRecord;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.NewStaff;
 import com.codewithben.schoolmanagementsystem.Service.*;
-import com.codewithben.schoolmanagementsystem.Utility.AuthenticatedStaffProvider;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @Builder
 @AllArgsConstructor
@@ -31,55 +28,41 @@ public class StaffController {
 
     private final StudentService studentService;
 
-    private final AuthenticatedStaffProvider authenticatedStaffProvider;
-
 
     @GetMapping("/v1/total-staffs")
     public ResponseEntity<?> loadTotalStaffs() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return staffService.countTotalStaffs(staffId);
+        return ResponseEntity.ok(staffService.countTotalStaffs());
     }
 
     @GetMapping("/v1/total-teaching-staffs")
     public ResponseEntity<?> loadTotalTeachingStaffs() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return staffService.countTotalTeachingStaffs(staffId);
+        return ResponseEntity.ok(staffService.countTotalTeachingStaffs());
     }
 
     @GetMapping("/v1/staff-list")
     public ResponseEntity<?> loadStaffList() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return staffService.loadAllStaffList(staffId);
+        return ResponseEntity.ok(staffService.loadAllStaffList());
     }
 
     @GetMapping("/v1/load-staffs-info")
     public ResponseEntity<?> loadStaffInfo() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return staffService.loadAllStaffList(staffId);
+        return ResponseEntity.ok(staffService.loadAllStaffList());
     }
 
     @GetMapping("/v1/find-staff-by-id/{instructorId}")
     public ResponseEntity<?> findStaffById(@PathVariable String instructorId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return staffService.findStaffById(instructorId, staffId);
+        return ResponseEntity.ok(staffService.findStaffById(instructorId));
     }
 
     @GetMapping("/v1/load-class-info")
     public ResponseEntity<?> loadStaffGrades() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.loadClassInfo(staffId);
+        return ResponseEntity.ok(classService.loadClassInfo());
     }
 
 
@@ -115,51 +98,31 @@ public class StaffController {
     @GetMapping("/v1/load-semesters")
     public ResponseEntity<?> loadSemesterCaching() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.loadSemesterCaching(staffId);
+        return ResponseEntity.ok(classService.loadSemesterCaching());
     }
 
     @GetMapping("/v1/load-levels")
     public ResponseEntity<?> loadGradesCache() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.loadClassesForCache(staffId);
+        return ResponseEntity.ok(classService.loadClassesForCache());
     }
 
     @GetMapping("/v1/load-classes")
     public ResponseEntity<?> loadClassesForCache() {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.loadClassesForCache(staffId);
+        return ResponseEntity.ok(classService.loadClassesForCache());
     }
 
     @GetMapping("/v1/load-subjects/{levelId}")
     public ResponseEntity<?> loadGradeSubjects(@PathVariable String levelId) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return classService.getClassSubjects(levelId, staffId);
+        return ResponseEntity.ok(classService.getClassSubjects(levelId));
     }
 
     @PostMapping("/v1/add-new-staff")
     public ResponseEntity<?> enrollNewStaff(@Valid @RequestBody NewStaff newStaff) {
 
-        String firstName = newStaff.getFirstName();
-        String lastName = newStaff.getLastName();
-        String gender = newStaff.getGender();
-        String dateOfBirth = newStaff.getDateOfBirth();
-        String email = newStaff.getEmail();
-        String password = newStaff.getPassword();
-        String phoneNumber = newStaff.getPhoneNumber();
-        List<String> role = newStaff.getRoles();
-
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return staffService.addNewStaff(staffId, firstName, lastName, gender, dateOfBirth,
-                email, password, phoneNumber, role);
+        return ResponseEntity.ok(staffService.addNewStaff(newStaff));
     }
 
     @GetMapping("/v1/conduct-records")

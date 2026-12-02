@@ -6,6 +6,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Auth.LoginResponse;
 import com.codewithben.schoolmanagementsystem.DTO.Auth.RefreshRequest;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.FindStaffDTO;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.NewPrincipal;
+import com.codewithben.schoolmanagementsystem.DTO.Staff.NewStaff;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ResetStaffPassword;
 import com.codewithben.schoolmanagementsystem.DTO.Staff.ViewStaffList;
 import com.codewithben.schoolmanagementsystem.Entity.*;
@@ -16,10 +17,9 @@ import com.codewithben.schoolmanagementsystem.Utility.PasswordResetRules;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import com.codewithben.schoolmanagementsystem.exceptions.ConflictException;
 import com.codewithben.schoolmanagementsystem.exceptions.ForbiddenException;
+import com.codewithben.schoolmanagementsystem.exceptions.ResourceNotFoundException;
 import com.codewithben.schoolmanagementsystem.exceptions.UnauthorizedException;
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -102,34 +102,25 @@ public class StaffService {
         return jwtUtility.generateAccessToken(staffId, rolesList);
     }
 
-    public ResponseEntity<?> addNewStaff(String staffId, String firstName, String surName, String gender, String dateOfBirth,
-                                         String email, String password, String phoneNumber,
-                                         List<String> staffRoles) {
+    /** Returns the new staff member's id. */
+    public String addNewStaff(NewStaff request) {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.CREATE, "Invalid Staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Invalid Staff Id"
-            ));
-        }
+        Staffs staff = staffProvider.getStaff();
+
+        String firstName = request.getFirstName();
+        String surName = request.getLastName();
+        String phoneNumber = request.getPhoneNumber();
 
         boolean duplicateExist = staffsRepository
                 .existsByFirstNameAndLastNameAndInstitution_InstitutionId(
                         firstName.toUpperCase(), surName.toUpperCase(), staff.getInstitution().getInstitutionId()
                 );
         if (duplicateExist) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.CREATE, "Staff already exist", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Staff already exist"
-            ));
+            throw new ConflictException("Staff already exist");
         }
 
         if (staffsRepository.existsByPhoneNumberAndInstitution_InstitutionId(phoneNumber, staff.getInstitution().getInstitutionId())) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.CREATE, "Phone number already exist", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Phone number already exist"
-            ));
+            throw new ConflictException("Phone number already exist");
         }
 
         String staffID = idGenerationService.generateEntityId(CodeNames.STAFF);
@@ -137,11 +128,11 @@ public class StaffService {
         newStaff.setStaffId(staffID);
         newStaff.setFirstName(firstName.toUpperCase());
         newStaff.setLastName(surName.toUpperCase());
-        newStaff.setGender(gender.toUpperCase());
-        newStaff.setDateOfBirth(LocalDate.parse(dateOfBirth));
-        newStaff.setEmail(email);
+        newStaff.setGender(request.getGender().toUpperCase());
+        newStaff.setDateOfBirth(LocalDate.parse(request.getDateOfBirth()));
+        newStaff.setEmail(request.getEmail());
 
-        String hashedPassword = bCryptPasswordEncoder.encode(password);
+        String hashedPassword = bCryptPasswordEncoder.encode(request.getPassword());
         newStaff.setPassword(hashedPassword);
         newStaff.setPhoneNumber(phoneNumber);
         newStaff.setDateOfRegistration(LocalDate.now());
@@ -149,14 +140,14 @@ public class StaffService {
         newStaff.setInstitution(staff.getInstitution());
         staffsRepository.save(newStaff);
 
-        newStaff.setRoles(saveStaffRoles(newStaff, staffRoles));
+        newStaff.setRoles(saveStaffRoles(newStaff, request.getRoles()));
         staffsRepository.save(newStaff);
 
         loggingService.logGeneralActivity(
                 LogType.STAFF, LogAction.CREATE,
                 "Added new staff: " + staff.getFirstName() + " " + staff.getLastName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(staffID);
+                staff.getStaffId(), LogStatus.SUCCESS);
+        return staffID;
     }
 
     public String addNewPrincipal(NewPrincipal request) {
@@ -227,13 +218,11 @@ public class StaffService {
         }
     }
 
-    public ResponseEntity<?> findStaffById(String instructorId, String staffId) {
+    public FindStaffDTO findStaffById(String instructorId) {
 
-        Staffs staff = staffsRepository.findByStaffId(instructorId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Invalid staff Id");
-        }
+        Staffs caller = staffProvider.getStaff();
+        Staffs staff = staffsRepository.findByStaffId(instructorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid staff Id"));
 
         FindStaffDTO staffData = new FindStaffDTO();
         staffData.setStaffId(staff.getStaffId());
@@ -259,8 +248,8 @@ public class StaffService {
         loggingService.logGeneralActivity(
                 LogType.STAFF, LogAction.READ,
                 "Fetched staff information: " + staff.getFirstName() + " " + staff.getLastName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(staffData);
+                caller.getStaffId(), LogStatus.SUCCESS);
+        return staffData;
     }
 
     public void updateStaffInfo(FindStaffDTO updateInfo) {
@@ -305,47 +294,29 @@ public class StaffService {
             staffRolesEntityRepo.saveAll(newRoles);
     }
 
-    public ResponseEntity<?> countTotalStaffs(String staffId) {
+    public int countTotalStaffs() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid Staff Id"
-            ));
-        }
+        Staffs staff = staffProvider.getStaff();
 
         List<Staffs> staffs = getActiveStaff(staff.getInstitution());
         if (staffs == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "Institution has no staff", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Institution has no staff"
-            ));
+            throw new ResourceNotFoundException("Institution has no staff");
         }
 
         loggingService.logGeneralActivity(
                 LogType.STAFF, LogAction.READ,
                 "Fetched total staff count",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(staffs.size());
+                staff.getStaffId(), LogStatus.SUCCESS);
+        return staffs.size();
     }
 
-    public ResponseEntity<?> countTotalTeachingStaffs(String staffId) {
+    public int countTotalTeachingStaffs() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "Invalid Staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message",  "Invalid Staff Id"
-            ));
-        }
+        Staffs staff = staffProvider.getStaff();
 
         List<Staffs> staffs = getActiveStaff(staff.getInstitution());
         if (staffs == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "Institution has no staff", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message",  "Institution has no staff"
-            ));
+            throw new ResourceNotFoundException("Institution has no staff");
         }
 
         int staffCount = 0;
@@ -359,8 +330,8 @@ public class StaffService {
         loggingService.logGeneralActivity(
                 LogType.STAFF, LogAction.READ,
                 "Fetched total teaching staff count",
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(staffCount);
+                staff.getStaffId(), LogStatus.SUCCESS);
+        return staffCount;
     }
 
     /*
@@ -427,22 +398,13 @@ public class StaffService {
         return roles;
     }
 
-    public ResponseEntity<?> loadAllStaffList(String staffId) {
+    public List<ViewStaffList> loadAllStaffList() {
 
-        Staffs staff = staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "Invalid staff Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid staff Id"
-            ));
-        }
+        Staffs staff = staffProvider.getStaff();
 
         List<Staffs> staffs = staff.getInstitution().getStaff();
         if (staffs == null || staffs.isEmpty()) {
-            loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "Institution has no staff", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Institution has no staff"
-            ));
+            throw new ResourceNotFoundException("Institution has no staff");
         }
 
         List<ViewStaffList> viewStaffLists = new ArrayList<>();
@@ -466,8 +428,8 @@ public class StaffService {
             viewStaffLists.add(newStaff);
         }
 
-        loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "N/A", staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok(viewStaffLists);
+        loggingService.logGeneralActivity(LogType.STAFF, LogAction.READ, "N/A", staff.getStaffId(), LogStatus.SUCCESS);
+        return viewStaffLists;
     }
 
     private List<Staffs> getActiveStaff(Institution institution) {
