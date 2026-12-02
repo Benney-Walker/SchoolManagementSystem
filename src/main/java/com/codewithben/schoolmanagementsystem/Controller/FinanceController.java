@@ -55,9 +55,8 @@ public class FinanceController {
     @PutMapping("/v1/update-payment-details")
     public ResponseEntity<?> updatePaymentRecords(@Valid @RequestBody StudentPaymentRecords update) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.updatePaymentRecord(update, staffId);
+        feesService.updatePaymentRecord(update);
+        return ResponseEntity.ok().build();
     }
 
     /* ?reason= is required (why the payment is removed); accountant only, current term only. */

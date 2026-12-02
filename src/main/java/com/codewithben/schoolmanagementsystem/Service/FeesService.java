@@ -179,25 +179,16 @@ public class FeesService {
     }
 
     @Transactional
-    public ResponseEntity<?> updatePaymentRecord(StudentPaymentRecords update, String staffId) {
+    public void updatePaymentRecord(StudentPaymentRecords update) {
 
-        Staffs staff = staffId == null ? null : staffsRepository.findByStaffId(staffId).orElse(null);
-        if (staff == null || staff.getInstitution() == null) {
-            return sessionExpired();
-        }
+        Staffs caller = staffProvider.getStaff();
 
         // Only this school's payments, and never a deleted one (editing it would bring its
         // amount back into the totals).
-        PaymentRecords paymentRecord = update.getPaymentId() == null ? null : paymentRecordsRepository
+        PaymentRecords paymentRecord = paymentRecordsRepository
                 .findByRecordsIdAndInstitution_InstitutionIdAndDeletedAtIsNull(
-                        update.getPaymentId(), staff.getInstitution().getInstitutionId())
-                .orElse(null);
-        if (paymentRecord == null) {
-            loggingService.logGeneralActivity(LogType.FEES, LogAction.UPDATE, "Invalid payment Id", staffId, LogStatus.FAILED);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Invalid payment Id"
-            ));
-        }
+                        update.getPaymentId(), caller.getInstitution().getInstitutionId())
+                .orElseThrow(() -> new ResourceNotFoundException("PaymentRecord not found"));
 
         if (paymentRecord.getAmountPaid() != update.getAmount()) {
             paymentRecord.setAmountPaid(update.getAmount());
@@ -221,8 +212,7 @@ public class FeesService {
                 LogType.FEES, LogAction.UPDATE,
                 "Updated payment record with Id: " + paymentRecord.getRecordsId() + " for " + paymentRecord.getFeeRecord().getStudent().getFirstName() + " " +
                         paymentRecord.getFeeRecord().getStudent().getLastName(),
-                staffId, LogStatus.SUCCESS);
-        return ResponseEntity.ok().build();
+                caller.getStaffId(), LogStatus.SUCCESS);
     }
 
     /*
