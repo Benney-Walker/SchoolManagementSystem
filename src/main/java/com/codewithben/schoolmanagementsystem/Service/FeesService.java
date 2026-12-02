@@ -583,23 +583,20 @@ public class FeesService {
     }
 
     @Transactional
-    public ResponseEntity<?> addNewPayment(NewPayment newPayment, String staffId) {
+    public void addNewPayment(NewPayment newPayment) {
+
+        Staffs caller = staffProvider.getStaff();
 
         StudentFeeRecord studentFeeRecord = studentFeeRecordRepository
                 .findByStudent_StudentIdAndSemester_SemesterID(
                         newPayment.getStudentId(), newPayment.getSemesterId()
                 ).orElse(null);
         if (studentFeeRecord == null) {
-            loggingService.logGeneralActivity(
-                    LogType.PAYMENT,
-                    LogAction.CREATE,
-                    "Term fees not added",
-                    staffId, LogStatus.FAILED
+            throw new ResourceNotFoundException("Terms fee not added");
+        }
 
-            );
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                    "message", "Term fees not added"
-            ));
+        if (!caller.getInstitution().equals(studentFeeRecord.getInstitution())) {
+            throw new ForbiddenException("You are allowed to perform this operation");
         }
 
         float newTotalPaid = studentFeeRecord.getAmountPaid() + newPayment.getAmountPaid();
@@ -644,10 +641,9 @@ public class FeesService {
                 LogType.PAYMENT,
                 LogAction.CREATE,
                 "New payment for " + studentFeeRecord.getStudent().getFirstName(),
-                staffId,
+                caller.getStaffId(),
                 LogStatus.SUCCESS
         );
-        return ResponseEntity.ok().build();
     }
 
     private double getTotalLevelFees(String levelId, String semesterId, int numberOfStudents) {

@@ -40,9 +40,8 @@ public class FinanceController {
     @PostMapping("/v1/add-fees-payment")
     public ResponseEntity<?> addNewFeePayment(@Valid @RequestBody NewPayment newPayment) {
 
-        String staffId = authenticatedStaffProvider.getStaffId();
-
-        return feesService.addNewPayment(newPayment, staffId);
+        feesService.addNewPayment(newPayment);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/v1/fetch-payment-records")
