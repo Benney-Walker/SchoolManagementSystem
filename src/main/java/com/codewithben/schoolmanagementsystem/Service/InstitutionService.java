@@ -41,7 +41,7 @@ public class InstitutionService {
     private final IdGenerationService idService;
 
 
-    public ResponseEntity<?> addNewInstitution(String institutionName) {
+    public String addNewInstitution(String institutionName) {
         Institution institution = institutiionRepository.findByInstitutionName(institutionName).orElse(null);
         if (institution == null) {
             institution = new Institution();
@@ -50,10 +50,10 @@ public class InstitutionService {
             institution.setInstitutionName(institutionName.toUpperCase());
             institution.setBroadcastHeader("::" + institutionName.toUpperCase() + ":: ");
             institutiionRepository.save(institution);
-            return ResponseEntity.ok(id);
+            return id;
         }
 
-        return ResponseEntity.status(HttpStatus.CONFLICT).body("Institution already exist");
+        throw new ConflictException("Institution already exist");
     }
 
     public void saveGradingCriteria(GradingCriteria gradingCriteria) {
