@@ -10,12 +10,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/*
- * One student's marks for a subject. Validated in ScoresService with ScoreRules, not with
- * Bean Validation annotations: those don't run for a List request body. classScore and
- * calculatedExamScore are returned when loading scores; on save they're ignored and
- * recomputed from the marks.
- */
 public record StudentsScoresTable (
         String studentId,
         String studentName,

@@ -132,14 +132,6 @@ public class ScoresService {
             throw new BadRequestException("Score records cannot be empty");
         }
 
-        List<ScoreFieldErrors> scoreErrors = new ArrayList<>();
-        for (StudentsScoresTable row : scores) {
-            scoreErrors.addAll(ScoreRules.validate(row));
-        }
-        if (!scoreErrors.isEmpty()) {
-            throw new BadRequestException("Some records are invalid. Verify all inputs.");
-        }
-
         Semester semester = lookUpService.getSemesterDetails(semesterId);
 
         List<GradeSystem> gradeSystem = gradeSystemRepository.findAllByInstitution_InstitutionId(
@@ -173,7 +165,7 @@ public class ScoresService {
         // else (unknown id, another school, another class, inactive or graduated) is skipped
         // and reported back, instead of being given a result in this class. One query.
         List<String> requestedIds = scores.stream().map(
-                StudentsScoresTable::getStudentId
+                StudentsScoresTable::studentId
                 ).distinct().toList();
 
         String classId = subject.getLevel().getLevelID();
@@ -230,13 +222,13 @@ public class ScoresService {
 
         for (StudentsScoresTable score : scores) {
 
-            Students student = eligibleStudentsById.get(score.getStudentId());
+            Students student = eligibleStudentsById.get(score.studentId());
             if (student == null) {
                 continue;
             }
 
             // Get or create Results for this student + semester + level
-            Results result = resultsByStudentId.get(score.getStudentId());
+            Results result = resultsByStudentId.get(score.studentId());
 
             if (result == null) {
 
@@ -250,7 +242,7 @@ public class ScoresService {
                 result.setAverageScore(0.0);
                 resultsRepository.save(result);
                 // Register it so a duplicate student id later in the same request reuses this row.
-                resultsByStudentId.put(score.getStudentId(), result);
+                resultsByStudentId.put(score.studentId(), result);
             }
 
             // A result created in this request has no scores yet, so the map lookup misses
