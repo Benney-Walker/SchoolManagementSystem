@@ -22,6 +22,10 @@ public interface SubjectScoreRepository extends JpaRepository<SubjectScore, Long
             String studentId, String subjectId, String semesterId
     );
 
+    List<SubjectScore> findBySubject_SubjectIdAndSemester_SemesterIDAndStudent_StudentIdIn(
+            String subjectId, String semesterId, List<String> studentIds
+    );
+
     int countByResults_ResultId(Long resultId);
 
     // All subject scores of several results in one query (used to rebuild term totals).
