@@ -43,7 +43,7 @@ public class GlobalExceptionHandler {
         error.put("message", "The requested resource was not found");
         error.put("path", request.getRequestURI());
 
-        log.warn("No handler for {} {}", request.getMethod(), request.getRequestURI());
+        System.out.println("Error: " + error);
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
     }
@@ -67,8 +67,7 @@ public class GlobalExceptionHandler {
         error.put("errors", fieldErrors);
         error.put("path", request.getRequestURI());
 
-        log.warn("Validation failed on {} {}: {}", request.getMethod(), request.getRequestURI(), fieldErrors);
-
+        System.out.println("Error: " + error);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
@@ -86,16 +85,20 @@ public class GlobalExceptionHandler {
         error.put("message", "Internal Server Error! Contact developer");
         error.put("path", request.getRequestURI());
 
-        // Full detail (including stack trace) goes to the log, not to the client.
-        log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), ex);
+        System.out.println("Error: " + error);
         return ResponseEntity.status(500).body(error);
     }
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApiException(ApiException ex, HttpServletRequest request) {
 
-        log.debug("{} on {} {}: {}", ex.getHttpStatus().value(), request.getMethod(), request.getRequestURI(), ex.getMessage());
+        String error = ex.getHttpStatus() +
+                "\n" +
+                ex.getMessage() +
+                "\n" +
+                request.getRequestURI();
 
+        System.out.println("Error: " + error);
         return error(ex.getHttpStatus(), ex.getMessage(), request);
     }
 
