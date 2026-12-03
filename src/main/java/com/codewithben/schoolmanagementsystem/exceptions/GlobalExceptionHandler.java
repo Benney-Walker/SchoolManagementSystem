@@ -85,7 +85,7 @@ public class GlobalExceptionHandler {
         error.put("message", "Internal Server Error! Contact developer");
         error.put("path", request.getRequestURI());
 
-        System.out.println("Error: " + error);
+        System.out.println("Error: " + error + " " + ex.getMessage());
         return ResponseEntity.status(500).body(error);
     }
 
