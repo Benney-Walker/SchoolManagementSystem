@@ -139,6 +139,7 @@ public class ScoresService {
             throw new BadRequestException("Score records cannot be empty");
         }
 
+        /*
         List<ScoreFieldErrors> scoreErrors = new ArrayList<>();
         for (StudentsScoresTable row : scores) {
             scoreErrors.addAll(ScoreRules.validate(row));
@@ -146,6 +147,7 @@ public class ScoresService {
         if (!scoreErrors.isEmpty()) {
             throw new BadRequestException("Some records are invalid. Verify all inputs.");
         }
+         */
 
         Semester semester = lookUpService.getSemesterDetails(semesterId);
 
