@@ -1,6 +1,7 @@
 package com.codewithben.schoolmanagementsystem.DTO.Students;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -24,24 +25,24 @@ public class StudentsScoresTable {
 
     private String studentName;
 
-    //@NotBlank(message = "Class test 1 can't be empty")
+    @NotEmpty(message = "Class test 1 can't be empty")
     private String classTest1Score;
 
-    //@NotBlank(message = "Class test 2 can't be empty")
+    @NotEmpty(message = "Class test 2 can't be empty")
     private String classTest2Score;
 
-    //@NotBlank(message = "Group work can't be empty")
+    @NotEmpty(message = "Group work can't be empty")
     private String groupWorkScore;
 
-    //@NotBlank(message = "Project score can't be empty")
+    @NotEmpty(message = "Project score can't be empty")
     private String projectScore;
 
-    //@NotBlank(message = "Class score can't be empty")
+    @NotEmpty(message = "Class score can't be empty")
     private String classScore;
 
-    //@NotBlank(message = "Exam score can't be empty")
+    @NotEmpty(message = "Exam score can't be empty")
     private String examScore;
 
-    //@NotBlank(message = "Calculated exam score can't be empty")
+    @NotEmpty(message = "Calculated exam score can't be empty")
     private String calculatedExamScore;
 }
