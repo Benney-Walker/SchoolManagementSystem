@@ -25,21 +25,18 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @AllArgsConstructor
 @Service
 public class ScoresService {
 
-    private final StaffsRepository staffsRepository;
-
     private final StudentsRepository studentsRepository;
 
     private final LoggingService loggingService;
 
     private final GradeSystemRepository gradeSystemRepository;
-
-    private final SubjectsRepository subjectsRepository;
 
     private final ResultsRepository resultsRepository;
 
@@ -66,60 +63,56 @@ public class ScoresService {
             throw new ResourceNotFoundException("No students found for subject's class or grade");
         }
 
+        List<String> activeStudentsIds = students.stream().map(
+                Students::getStudentId
+        ).collect(Collectors.toList());
+
+        List<SubjectScore> foundScores = subjectScoreRepository
+                .findBySubject_SubjectIdAndSemester_SemesterIDAndStudent_StudentIdIn(
+                subjectId, semesterId, activeStudentsIds
+        );
+
         String subjectName = subject.getSubjectName();
         List<StudentsScoresTable> subjectStudents = new ArrayList<>();
         for (Students student : students) {
             String studentId = student.getStudentId();
             String studentName = student.getFirstName() + " " + student.getLastName();
 
-            StudentsScoresTable scoresTable = new StudentsScoresTable();
-
-            // Check if student has scores for this subject
-            SubjectScore score = subjectScoreRepository.findByStudent_StudentIdAndSubject_SubjectIdAndSemester_SemesterID(
-                    studentId, subjectId, semesterId
-            ).orElse(null);
-
-            if (score == null) {
-
-                scoresTable.setStudentId(studentId);
-                scoresTable.setStudentName(studentName);
-                scoresTable.setClassTest1Score("0");
-                scoresTable.setClassTest2Score("0");
-                scoresTable.setProjectScore("0");
-                scoresTable.setGroupWorkScore("0");
-                scoresTable.setClassScore("0");
-                scoresTable.setExamScore("0");
-                scoresTable.setCalculatedExamScore("0");
-
-            } else {
-
-                scoresTable.setStudentId(studentId);
-                scoresTable.setStudentName(studentName);
-                scoresTable.setClassTest1Score(
-                        String.valueOf(score.getClassTest1())
-                );
-                scoresTable.setClassTest2Score(
-                        String.valueOf(score.getClassTest2())
-                );
-                scoresTable.setGroupWorkScore(
-                        String.valueOf(score.getGroupWork())
-                );
-                scoresTable.setProjectScore(
-                        String.valueOf(score.getProjectWork())
-                );
-                scoresTable.setClassScore(
-                        String.valueOf(score.getClassScore())
-                );
-                scoresTable.setExamScore(
-                        String.valueOf(score.getExamScore())
-                );
-                scoresTable.setCalculatedExamScore(
-                        String.valueOf(score.getCalculatedExamScore())
-                );
-
+            SubjectScore foundScore = new SubjectScore();
+            for (SubjectScore score : foundScores) {
+                foundScore = null;
+                if (score.getStudent().equals(student)) {
+                    foundScore = score;
+                    break;
+                }
             }
-
-            subjectStudents.add(scoresTable);
+            if (foundScore == null) {
+                StudentsScoresTable scoresTable = new StudentsScoresTable(
+                        studentId,
+                        studentName.toUpperCase(),
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0
+                );
+                subjectStudents.add(scoresTable);
+            } else {
+                StudentsScoresTable scoresTable = new StudentsScoresTable(
+                        studentId,
+                        studentName.toUpperCase(),
+                        foundScore.getClassTest1(),
+                        foundScore.getClassTest2(),
+                        foundScore.getGroupWork(),
+                        foundScore.getProjectWork(),
+                        foundScore.getClassScore(),
+                        foundScore.getExamScore(),
+                        foundScore.getCalculatedExamScore()
+                );
+                subjectStudents.add(scoresTable);
+            }
         }
 
         return new SubjectScores(subjectName, subjectId, subjectStudents);
@@ -139,7 +132,6 @@ public class ScoresService {
             throw new BadRequestException("Score records cannot be empty");
         }
 
-        /*
         List<ScoreFieldErrors> scoreErrors = new ArrayList<>();
         for (StudentsScoresTable row : scores) {
             scoreErrors.addAll(ScoreRules.validate(row));
@@ -147,7 +139,6 @@ public class ScoresService {
         if (!scoreErrors.isEmpty()) {
             throw new BadRequestException("Some records are invalid. Verify all inputs.");
         }
-         */
 
         Semester semester = lookUpService.getSemesterDetails(semesterId);
 
