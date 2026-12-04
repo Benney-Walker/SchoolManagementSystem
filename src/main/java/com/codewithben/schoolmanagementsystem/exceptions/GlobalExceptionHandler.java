@@ -71,6 +71,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
+    /*
     @ExceptionHandler(Exception.class)
     public ResponseEntity<?> handleException(
             Exception ex,
@@ -88,6 +89,7 @@ public class GlobalExceptionHandler {
         System.out.println("Error: " + error + " " + ex.getMessage());
         return ResponseEntity.status(500).body(error);
     }
+     */
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApiException(ApiException ex, HttpServletRequest request) {
