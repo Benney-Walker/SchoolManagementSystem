@@ -5,6 +5,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -42,7 +43,40 @@ class ScoreRulesTest {
 
     @Test
     void maximumMarksGiveOneHundred() {
+        assertDoesNotThrow(() -> ScoreRules.checkMarks(row(30, 30, 20, 20, 100)));
         assertEquals(100.0, ScoreRules.compute(row(30, 30, 20, 20, 100)).getTotal());
+    }
+
+    @Test
+    void decimalMarksWithinTheirMaximumPass() {
+        assertDoesNotThrow(() -> ScoreRules.checkMarks(row(12.5, 0.1, 0.2, 0, 0.4)));
+    }
+
+    @Test
+    void marksAboveTheirMaximumAreRefusedNamingTheMarkAndStudent() {
+        BadRequestException classTest = assertThrows(BadRequestException.class,
+                () -> ScoreRules.checkMarks(row(31, 0, 0, 0, 0)));
+        assertEquals("Class test 1 score must be between 0 and 30 (student STD100200)", classTest.getMessage());
+
+        BadRequestException groupWork = assertThrows(BadRequestException.class,
+                () -> ScoreRules.checkMarks(row(0, 0, 20.1, 0, 0)));
+        assertEquals("Group work score must be between 0 and 20 (student STD100200)", groupWork.getMessage());
+
+        BadRequestException exam = assertThrows(BadRequestException.class,
+                () -> ScoreRules.checkMarks(row(0, 0, 0, 0, 100.5)));
+        assertEquals("Exam score must be between 0 and 100 (student STD100200)", exam.getMessage());
+    }
+
+    @Test
+    void nanAndInfinityAreRefused() {
+        assertThrows(BadRequestException.class, () -> ScoreRules.checkMarks(row(Double.NaN, 0, 0, 0, 0)));
+        assertThrows(BadRequestException.class,
+                () -> ScoreRules.checkMarks(row(0, 0, 0, 0, Double.POSITIVE_INFINITY)));
+    }
+
+    @Test
+    void anEmptyRowIsRefused() {
+        assertThrows(BadRequestException.class, () -> ScoreRules.checkMarks(null));
     }
 
     @Test

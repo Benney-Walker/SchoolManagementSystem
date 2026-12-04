@@ -131,6 +131,7 @@ public class ScoresService {
             log.error("Score records cannot be empty");
             throw new BadRequestException("Score records cannot be empty");
         }
+        scores.forEach(ScoreRules::checkMarks);
 
         Semester semester = lookUpService.getSemesterDetails(semesterId);
 
