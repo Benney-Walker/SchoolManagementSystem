@@ -4,6 +4,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Result.ComputedScores;
 import com.codewithben.schoolmanagementsystem.DTO.Result.Mark;
 import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
 import com.codewithben.schoolmanagementsystem.Entity.GradeSystem;
+import com.codewithben.schoolmanagementsystem.Entity.SubjectScore;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 
 import java.util.List;
@@ -66,6 +67,28 @@ public final class ScoreRules {
                 classTest1, classTest2, groupWork, project, exam,
                 classScore, calculatedExamScore, round(classScore + calculatedExamScore)
         );
+    }
+
+    /** A student's row on the score sheet: their stored scores, or zeros when none are saved yet. */
+    public static StudentsScoresTable toScoreRow(String studentId, String studentName, SubjectScore score) {
+        if (score == null) {
+            return new StudentsScoresTable(studentId, studentName, 0, 0, 0, 0, 0, 0, 0);
+        }
+        return new StudentsScoresTable(
+                studentId,
+                studentName,
+                orZero(score.getClassTest1()),
+                orZero(score.getClassTest2()),
+                orZero(score.getGroupWork()),
+                orZero(score.getProjectWork()),
+                orZero(score.getClassScore()),
+                orZero(score.getExamScore()),
+                orZero(score.getCalculatedExamScore()));
+    }
+
+    // The entity's scores are Double; a missing one would fail unboxing into the record.
+    private static double orZero(Double value) {
+        return value == null ? 0 : value;
     }
 
     private static List<Mark> marks(StudentsScoresTable row) {

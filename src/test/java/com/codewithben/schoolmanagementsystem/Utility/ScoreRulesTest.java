@@ -2,6 +2,7 @@ package com.codewithben.schoolmanagementsystem.Utility;
 
 import com.codewithben.schoolmanagementsystem.DTO.Result.ComputedScores;
 import com.codewithben.schoolmanagementsystem.DTO.Students.StudentsScoresTable;
+import com.codewithben.schoolmanagementsystem.Entity.SubjectScore;
 import com.codewithben.schoolmanagementsystem.exceptions.BadRequestException;
 import org.junit.jupiter.api.Test;
 
@@ -91,5 +92,34 @@ class ScoreRulesTest {
                 () -> new StudentsScoresTable("", "Ama Mensah", 1, 1, 1, 1, 0, 1, 0));
         assertThrows(BadRequestException.class,
                 () -> new StudentsScoresTable(null, "Ama Mensah", 1, 1, 1, 1, 0, 1, 0));
+    }
+
+    @Test
+    void aStudentWithoutSavedScoresGetsARowOfZeros() {
+        StudentsScoresTable sheetRow = ScoreRules.toScoreRow(STUDENT_ID, "AMA MENSAH", null);
+
+        assertEquals(STUDENT_ID, sheetRow.studentId());
+        assertEquals("AMA MENSAH", sheetRow.studentName());
+        assertEquals(0.0, sheetRow.examScore());
+        assertEquals(0.0, sheetRow.classScore());
+    }
+
+    @Test
+    void aStudentsSavedScoresAreCopiedAndMissingOnesShowAsZero() {
+        SubjectScore saved = new SubjectScore();
+        saved.setClassTest1(25.0);
+        saved.setClassTest2(27.0);
+        saved.setGroupWork(18.0);
+        saved.setProjectWork(15.0);
+        saved.setClassScore(42.5);
+        saved.setExamScore(75.0);
+
+        StudentsScoresTable sheetRow = ScoreRules.toScoreRow(STUDENT_ID, "AMA MENSAH", saved);
+
+        assertEquals(25.0, sheetRow.classTest1Score());
+        assertEquals(15.0, sheetRow.projectScore());
+        assertEquals(42.5, sheetRow.classScore());
+        assertEquals(75.0, sheetRow.examScore());
+        assertEquals(0.0, sheetRow.calculatedExamScore());
     }
 }

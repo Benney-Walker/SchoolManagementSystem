@@ -72,47 +72,20 @@ public class ScoresService {
                 subjectId, semesterId, activeStudentsIds
         );
 
+        // One lookup per student instead of scanning the whole list for each.
+        Map<String, SubjectScore> scoresByStudentId = new HashMap<>();
+        for (SubjectScore score : foundScores) {
+            scoresByStudentId.put(score.getStudent().getStudentId(), score);
+        }
+
         String subjectName = subject.getSubjectName();
         List<StudentsScoresTable> subjectStudents = new ArrayList<>();
         for (Students student : students) {
-            String studentId = student.getStudentId();
             String studentName = student.getFirstName() + " " + student.getLastName();
-
-            SubjectScore foundScore = new SubjectScore();
-            for (SubjectScore score : foundScores) {
-                foundScore = null;
-                if (score.getStudent().equals(student)) {
-                    foundScore = score;
-                    break;
-                }
-            }
-            if (foundScore == null) {
-                StudentsScoresTable scoresTable = new StudentsScoresTable(
-                        studentId,
-                        studentName.toUpperCase(),
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0
-                );
-                subjectStudents.add(scoresTable);
-            } else {
-                StudentsScoresTable scoresTable = new StudentsScoresTable(
-                        studentId,
-                        studentName.toUpperCase(),
-                        foundScore.getClassTest1(),
-                        foundScore.getClassTest2(),
-                        foundScore.getGroupWork(),
-                        foundScore.getProjectWork(),
-                        foundScore.getClassScore(),
-                        foundScore.getExamScore(),
-                        foundScore.getCalculatedExamScore()
-                );
-                subjectStudents.add(scoresTable);
-            }
+            subjectStudents.add(ScoreRules.toScoreRow(
+                    student.getStudentId(),
+                    studentName.toUpperCase(),
+                    scoresByStudentId.get(student.getStudentId())));
         }
 
         return new SubjectScores(subjectName, subjectId, subjectStudents);
