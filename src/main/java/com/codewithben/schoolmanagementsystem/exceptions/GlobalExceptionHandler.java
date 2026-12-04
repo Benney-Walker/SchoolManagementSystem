@@ -100,7 +100,7 @@ public class GlobalExceptionHandler {
                 "\n" +
                 request.getRequestURI();
 
-        System.out.println("Error: " + error);
+        System.out.println("Error message: " + error);
         return error(ex.getHttpStatus(), ex.getMessage(), request);
     }
 
