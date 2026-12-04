@@ -193,7 +193,7 @@ Services throw an `ApiException` subclass; `exceptions/GlobalExceptionHandler` t
 | `ConflictException` | 409 |
 | `InternalServerError` | 500 |
 
-Body: `{timestamp, status, error, message, path}`. Bean-validation failures are 400 with `message` **and** `errors` both set to a `{field: message}` map. Bad credentials are 401 `{status, message}`. Any other exception is logged with its stack trace and answered 500 with a generic message. Multipart upload errors are handled by `Utility/UploadExceptionHandler` (413/400). Every service is converted; there is no 406, 502 or 503 exception, so the old 406 (promote/repeat outside third term) is now 409 and the old 502/503 (branding storage) are now 500.
+Body: `{timestamp, status, error, message, path}`. Bean-validation failures are 400 with `message` **and** `errors` both set to a `{field: message}` map. Bad credentials are 401 `{status, message}`. Any other exception has no handler of its own since `8d639e2` (the catch-all `Exception` handler is commented out): Spring answers it with its default error body `{timestamp, status, error, path}` (500, or 400 for an unreadable request body) and logs the stack trace. Multipart upload errors are handled by `Utility/UploadExceptionHandler` (413/400). Every service is converted; there is no 406, 502 or 503 exception, so the old 406 (promote/repeat outside third term) is now 409 and the old 502/503 (branding storage) are now 500.
 
 ---
 
@@ -357,8 +357,8 @@ All endpoints below require `Authorization: Bearer <accessToken>` unless noted. 
 | GET | `/v1/graduated-students` | The school's graduated students, newest first; optional `?academicYear=2025/2026` (200 with `[]` when none) |
 | POST | `/v1/add-new-student` | Enroll a student (empty 200; the class must be the caller's school's, else 403) |
 | PUT | `/v1/update-student-data` | Update a student; status `GRADUATED` graduates them (`gradeId` is then not required); setting an inactive or graduated student to `ACTIVE` bills them for the current term |
-| GET | `/v1/load-subject-students/{subjectId}/{semesterId}` | Students to score |
-| POST | `/v1/save-scores/{subjectId}/{semesterId}` | Save subject scores (empty 200; invalid rows 400; students not active in the subject's class are skipped) |
+| GET | `/v1/load-subject-students/{subjectId}/{semesterId}` | Score sheet: `{subjectName, subjectId, students[]}`, one row per active student of the subject's class with their saved marks, or zeros when none are saved yet |
+| POST | `/v1/save-scores/{subjectId}/{semesterId}` | Save subject scores. Body: rows `{studentId, studentName, classTest1Score, classTest2Score, groupWorkScore, projectScore, classScore, examScore, calculatedExamScore}`; marks are numbers (numeric strings are accepted). Limits: class tests 0–30, group work and project 0–20, exam 0–100; class score, exam score and total are computed on the server. Empty 200. A mark above its maximum is 400 naming the mark and student; a negative mark or missing `studentId` is refused while reading the body (400 with Spring's default body, no message). Students not active in the subject's class are skipped |
 | GET | `/v1/load-students-for-attendance/{levelId}/{date}` | Roll-call list |
 | POST | `/v2/mark-attendance` | Submit attendance (only students of that class at your school are recorded; rows with a status other than PRESENT/ABSENT are skipped) |
 | GET | `/v1/attendance-records` | Attendance history |
