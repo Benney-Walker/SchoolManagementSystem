@@ -63,6 +63,8 @@ public class ScoresService {
             throw new ResourceNotFoundException("No students found for subject's class or grade");
         }
 
+        students.sort(Comparator.comparing(Students::getLastName, String.CASE_INSENSITIVE_ORDER));
+
         List<String> activeStudentsIds = students.stream().map(
                 Students::getStudentId
         ).collect(Collectors.toList());
