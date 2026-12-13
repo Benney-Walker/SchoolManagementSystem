@@ -7,6 +7,7 @@ import com.codewithben.schoolmanagementsystem.DTO.Report.GenerateStudentResult;
 import com.codewithben.schoolmanagementsystem.DTO.Report.SbaReport;
 import com.codewithben.schoolmanagementsystem.DTO.Report.SubjectReportDTO;
 import com.codewithben.schoolmanagementsystem.DTO.Result.SbaRecords;
+import com.codewithben.schoolmanagementsystem.DTO.jasper.ReportBranding;
 import com.codewithben.schoolmanagementsystem.Entity.Institution;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -106,7 +107,7 @@ public class JasperReportService {
      * every page (an InputStream would be used up by the first page).
      */
     Map<String, Object> brandingParameters(Institution institution) {
-        BrandingAssetService.ReportBranding branding = brandingAssetService.brandingFor(institution);
+        ReportBranding branding = brandingAssetService.brandingFor(institution);
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("schoolName", branding.schoolName());
         parameters.put("schoolMotto", branding.motto());

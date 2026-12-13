@@ -2,6 +2,7 @@ package com.codewithben.schoolmanagementsystem.Service;
 
 import com.codewithben.schoolmanagementsystem.DTO.Report.MasterScoreSheet;
 import com.codewithben.schoolmanagementsystem.DTO.Report.MasterScoreSheetRow;
+import com.codewithben.schoolmanagementsystem.DTO.jasper.ReportBranding;
 import com.codewithben.schoolmanagementsystem.Entity.Institution;
 import com.lowagie.text.*;
 import com.lowagie.text.pdf.BaseFont;
@@ -217,7 +218,7 @@ public class PdfGenerationService {
     }
 
     /* Logo on the left (when uploaded), school name, motto and address centred. */
-    private PdfPTable schoolHeader(BrandingAssetService.ReportBranding branding, Font schoolFont, Font mottoFont, Font infoFont)
+    private PdfPTable schoolHeader(ReportBranding branding, Font schoolFont, Font mottoFont, Font infoFont)
             throws DocumentException {
 
         PdfPTable header = new PdfPTable(new float[]{1f, 6f, 1f});
