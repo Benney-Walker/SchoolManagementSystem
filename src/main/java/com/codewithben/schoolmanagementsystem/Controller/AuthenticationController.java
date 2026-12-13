@@ -31,10 +31,6 @@ public class AuthenticationController {
 
     private final StaffService staffService;
 
-    private final InstitutiionRepository institutiionRepository;
-
-    private final LoggingService loggingService;
-
     @Value("${subscription.code}")
     private String subscriptionCode;
 
