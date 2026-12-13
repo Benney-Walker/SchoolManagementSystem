@@ -1,5 +1,6 @@
 package com.codewithben.schoolmanagementsystem.Service;
 
+import com.codewithben.schoolmanagementsystem.DTO.jasper.ReportBranding;
 import com.codewithben.schoolmanagementsystem.Entity.Institution;
 import com.codewithben.schoolmanagementsystem.Utility.BrandingImages;
 import org.junit.jupiter.api.Test;
@@ -138,7 +139,7 @@ class BrandingAssetServiceTest {
         school.setAddress(" ");
         school.setReportLogoUrl(LOGO_URL);
 
-        BrandingAssetService.ReportBranding branding = service.brandingFor(school);
+        ReportBranding branding = service.brandingFor(school);
 
         assertEquals("Sunrise Academy", branding.schoolName());
         assertEquals("Knowledge is light", branding.motto());
