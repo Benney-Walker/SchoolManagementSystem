@@ -419,7 +419,7 @@ PDFs are generated server-side and streamed to the client as bytes.
 
 Report cards combine subject scores, computed class/exam splits, grading-band interpretation, conduct ratings, attendance totals and promotion status.
 
-**School branding.** Every report receives the same five parameters: `schoolName`, `schoolMotto`, `schoolAddress` (strings; motto and address may be null) and `logo`, `signature` (`java.awt.Image`, null when not uploaded). Logo and signature files live in a private Cloudflare R2 bucket; the institution stores their URLs; `BrandingAssetService` downloads and caches them. If an image can't be loaded the report is still produced, without it. Templates must not contain school-specific text or image paths.
+**School branding.** Every report receives the same five parameters: `schoolName` (upper case), `schoolMotto`, `schoolAddress` (strings; `""` when the school hasn't set them, so templates never print "null") and `logo`, `signature` (`java.awt.Image`, null when not uploaded). A school only ever gets its own branding: there are no fallbacks to another school's motto, address, logo or signature. Logo and signature files live in a private Cloudflare R2 bucket; the institution stores their URLs; `BrandingAssetService` downloads and caches them. If an image can't be loaded the report is still produced, without it. Templates must not contain school-specific text or image paths.
 
 > After changing a `.jrxml`, recompile the matching `.jasper` in Jaspersoft Studio 7.0.3 and commit both: the service loads the compiled `.jasper` files.
 
