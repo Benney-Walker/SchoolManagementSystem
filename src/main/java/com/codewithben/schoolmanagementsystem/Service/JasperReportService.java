@@ -99,8 +99,8 @@ public class JasperReportService {
     /*
      * Report parameters shared by every template:
      *   schoolName    (String)          always set
-     *   schoolMotto   (String)          null when not set
-     *   schoolAddress (String)          null when not set
+     *   schoolMotto   (String)          "" when not set
+     *   schoolAddress (String)          "" when not set
      *   logo          (java.awt.Image)  null when not uploaded or unavailable
      *   signature     (java.awt.Image)  null when not uploaded or unavailable
      * Images are decoded once and reused, so class report cards print the same logo on
@@ -110,11 +110,16 @@ public class JasperReportService {
         ReportBranding branding = brandingAssetService.brandingFor(institution);
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("schoolName", branding.schoolName());
-        parameters.put("schoolMotto", branding.motto());
-        parameters.put("schoolAddress", branding.address());
+        // The templates' text fields aren't blank-when-null, so null would print the word "null".
+        parameters.put("schoolMotto", textOrEmpty(branding.motto()));
+        parameters.put("schoolAddress", textOrEmpty(branding.address()));
         parameters.put("logo", branding.logo());
         parameters.put("signature", branding.signature());
         return parameters;
+    }
+
+    private static String textOrEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     /*================================================
