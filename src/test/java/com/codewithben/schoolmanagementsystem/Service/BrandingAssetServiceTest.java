@@ -141,10 +141,27 @@ class BrandingAssetServiceTest {
 
         ReportBranding branding = service.brandingFor(school);
 
-        assertEquals("Sunrise Academy", branding.schoolName());
+        assertEquals("SUNRISE ACADEMY", branding.schoolName());
         assertEquals("Knowledge is light", branding.motto());
         assertNull(branding.address());
         assertNotNull(branding.logo());
         assertNull(branding.signature());
+    }
+
+    @Test
+    void aSchoolWithoutBrandingGetsNoneOfAnotherSchools() {
+        FakeStorage storage = new FakeStorage();
+        BrandingAssetService service = new BrandingAssetService(storage, new MutableClock());
+
+        Institution school = new Institution();
+        school.setInstitutionName("New School");
+
+        ReportBranding branding = service.brandingFor(school);
+
+        assertNull(branding.motto());
+        assertNull(branding.address());
+        assertNull(branding.logo());
+        assertNull(branding.signature());
+        assertEquals(0, storage.downloads.get());
     }
 }

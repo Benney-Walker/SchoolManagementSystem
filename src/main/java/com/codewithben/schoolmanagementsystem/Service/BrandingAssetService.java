@@ -11,7 +11,11 @@ import java.awt.image.BufferedImage;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.*;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -53,25 +57,17 @@ public class BrandingAssetService {
         this.clock = clock;
     }
 
+    /**
+     * Everything a report needs to show the school's own identity. A school that hasn't set a
+     * motto, address, logo or signature gets none (never another school's).
+     */
     public ReportBranding brandingFor(Institution institution) {
         return new ReportBranding(
                 institution.getInstitutionName().trim().toUpperCase(Locale.ROOT),
-                institution.getMotto() == null ?
-                        "BUILDING EXCEPTIONAL FOUNDATION FOR A REMARKABLE FUTURE" :
-                institution.getMotto(),
-                institution.getAddress() == null ?
-                        "WASSA SIMPA, TARKWA" :
-                institution.getAddress(),
-                getImage(
-                        institution.getReportLogoUrl() == null ?
-                                "https://3a78f1b0e0b6e580da8fd2469a6817d6.r2.cloudflarestorage.com/institution-docs/daffodils_Logo.png" :
-                                institution.getReportLogoUrl()
-                ).orElse(null),
-                getImage(
-                        institution.getReportSignatureUrl() == null ?
-                                "https://3a78f1b0e0b6e580da8fd2469a6817d6.r2.cloudflarestorage.com/institution-docs/principal_signature.png" :
-                                institution.getReportSignatureUrl()
-                ).orElse(null)
+                blankToNull(institution.getMotto()),
+                blankToNull(institution.getAddress()),
+                getImage(institution.getReportLogoUrl()).orElse(null),
+                getImage(institution.getReportSignatureUrl()).orElse(null)
         );
     }
 
